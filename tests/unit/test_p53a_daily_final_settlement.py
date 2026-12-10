@@ -194,6 +194,42 @@ class TestP53ADailyFinalSettlement(unittest.TestCase):
         self.assertEqual(requested_types, ["R"])
         self.assertTrue(res.frozen_predictions_fingerprint_intact)
 
+    def test_postponed_suspended_cancelled_games_remain_pending(self) -> None:
+        """Characterization: non-FINAL terminal-ish states never settle.
+
+        Postponed, suspended, and cancelled games have no authoritative
+        FINAL result, and the current official result contract does not
+        support VOID grading, so they must stay pending rather than being
+        settled as VOID or fabricated as a result.
+        """
+        states = ["Postponed", "Suspended", "Cancelled"]
+        games_status = [
+            (820000 + i, states[i % len(states)], 0, 0) for i in range(1, 12)
+        ]
+        mock_raw = _make_mock_mlb_schedule_payload(games_status)
+
+        def mock_opener(req: Request, timeout: int) -> bytes:
+            return mock_raw
+
+        res = execute_daily_moneyline_final_settlement(
+            run=self.run_id,
+            repository_root=self.repo_root,
+            runs_root=self.runs_root,
+            ledger_root=self.ledger_root,
+            observed_at_utc="2026-08-19T04:00:00Z",
+            opener=mock_opener,
+        )
+
+        self.assertEqual(res.lifecycle_state, STATE_FROZEN)
+        self.assertEqual(res.newly_settled_count, 0)
+        self.assertEqual(res.total_settled_count, 0)
+        self.assertEqual(res.pending_count, 11)
+        self.assertEqual(res.final_results_discovered, 0)
+        self.assertEqual(res.non_final_games_count, 11)
+        self.assertEqual(res.prediction_forward_sample_count, 0)
+        self.assertEqual(res.status, "ALL_PENDING")
+        self.assertTrue(res.frozen_predictions_fingerprint_intact)
+
     def test_postseason_settlement_requires_explicit_type_and_preserves_it(self) -> None:
         postseason_data = _make_sample_pregame_input(
             "2026-10-01", game_count=1, game_type="P"
