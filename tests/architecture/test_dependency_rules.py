@@ -217,6 +217,24 @@ AUTHORIZED_SOURCE_PATHS = {
     "application/use_cases/moneyline_market_movement_artifacts.py",
     "interfaces/cli/replay_moneyline_market_movement.py",
     "baseball/domain/paper_moneyline_bet_pass.py",
+    "application/use_cases/adapt_legacy_bullpen_evidence.py",
+    "application/use_cases/audit_historical_price_readiness.py",
+    "application/use_cases/audit_tsl_archive_eligibility.py",
+    "application/use_cases/build_bullpen_research_snapshot.py",
+    "application/use_cases/convert_official_bullpen_capture.py",
+    "application/use_cases/p32a_frozen_moneyline_quotes.py",
+    "application/use_cases/prospective_pairing_capture.py",
+    "application/use_cases/run_moneyline_method_experiment.py",
+    "baseball/domain/bullpen_research_snapshot.py",
+    "interfaces/cli/adapt_legacy_bullpen_evidence.py",
+    "interfaces/cli/audit_historical_price_readiness.py",
+    "interfaces/cli/audit_tsl_archive_eligibility.py",
+    "interfaces/cli/build_bullpen_research_snapshot.py",
+    "interfaces/cli/capture_prospective_moneyline_pair.py",
+    "interfaces/cli/replay_forward_moneyline_baseline.py",
+    "interfaces/cli/replay_prospective_moneyline_pair.py",
+    "interfaces/cli/run_moneyline_method_experiment.py",
+    "interfaces/cli/validate_official_bullpen_capture.py",
 }
 
 MLB_SCHEDULE_PAYLOAD_ADAPTER_RUNTIME_PATHS = (
@@ -559,6 +577,24 @@ class DependencyRuleTests(unittest.TestCase):
             / "use_cases"
             / "p66a_official_date_correction.py"
         )
+        audit_tsl_archive_eligibility = (
+            PACKAGE_ROOT
+            / "application"
+            / "use_cases"
+            / "audit_tsl_archive_eligibility.py"
+        )
+        p32a_frozen_moneyline_quotes = (
+            PACKAGE_ROOT
+            / "application"
+            / "use_cases"
+            / "p32a_frozen_moneyline_quotes.py"
+        )
+        prospective_pairing_capture = (
+            PACKAGE_ROOT
+            / "application"
+            / "use_cases"
+            / "prospective_pairing_capture.py"
+        )
         violations = []
         for path in paths:
             for target, line_number in imported_modules(path):
@@ -600,6 +636,24 @@ class DependencyRuleTests(unittest.TestCase):
                     and target
                     == "match_analysis.infrastructure.providers.mlb_official_historical_source"
                 )
+                is_allowlisted_audit_tsl_archive_source = (
+                    path == audit_tsl_archive_eligibility
+                    and target
+                    in {
+                        "match_analysis.infrastructure.sources.p39a_tsl_market_snapshot",
+                        "match_analysis.infrastructure.sources.tsl_moneyline_acquisition",
+                    }
+                )
+                is_allowlisted_p32a_frozen_quotes_source = (
+                    path == p32a_frozen_moneyline_quotes
+                    and target
+                    == "match_analysis.infrastructure.providers.mlb_official_historical_source"
+                )
+                is_allowlisted_prospective_pairing_source = (
+                    path == prospective_pairing_capture
+                    and target
+                    == "match_analysis.infrastructure.providers.mlb_official_historical_source"
+                )
                 if target.startswith(
                     ("match_analysis.infrastructure", "match_analysis.interfaces")
                 ) and not (
@@ -610,6 +664,9 @@ class DependencyRuleTests(unittest.TestCase):
                     or is_allowlisted_p53a_source
                     or is_allowlisted_p65a_source
                     or is_allowlisted_p66a_source
+                    or is_allowlisted_audit_tsl_archive_source
+                    or is_allowlisted_p32a_frozen_quotes_source
+                    or is_allowlisted_prospective_pairing_source
                 ):
                     relative = path.relative_to(REPOSITORY_ROOT)
                     violations.append(f"{relative}:{line_number} -> {target}")
