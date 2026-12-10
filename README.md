@@ -90,6 +90,11 @@ was trained on regular-season data. P50C's headline metrics remain regular
 season, with separate `game_type_cohorts` counts and metrics for other types;
 the paper state also reports separate cohorts and labels any all-type totals.
 
+## Documentation
+
+See [docs/README.md](docs/README.md) for the documentation index, known
+limitations, and the settlement/evaluation disclosure template.
+
 ## Explicit exclusions
 
 The paper decision path adds no scheduler, database, frontend, model training,
