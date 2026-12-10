@@ -1,5 +1,6 @@
 """Tests for the initial immutable contracts."""
 
+from dataclasses import FrozenInstanceError
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import sys
@@ -78,6 +79,82 @@ class MatchIdentityTests(unittest.TestCase):
         identity = make_identity(game_discriminator="doubleheader-2")
 
         self.assertEqual(identity.game_discriminator, "doubleheader-2")
+
+    def test_non_string_required_fields_are_rejected(self) -> None:
+        for field_name in (
+            "sport",
+            "league",
+            "canonical_game_id",
+            "home_participant",
+            "away_participant",
+        ):
+            for invalid in (123, None):
+                with self.subTest(field=field_name, value=invalid):
+                    with self.assertRaises(TypeError):
+                        make_identity(**{field_name: invalid})
+
+    def test_surrounding_whitespace_is_rejected_for_all_fields(self) -> None:
+        for field_name in (
+            "sport",
+            "league",
+            "canonical_game_id",
+            "home_participant",
+            "away_participant",
+        ):
+            for invalid in (" value", "value "):
+                with self.subTest(field=field_name, value=invalid):
+                    with self.assertRaises(ValueError):
+                        make_identity(**{field_name: invalid})
+
+    def test_non_integer_seasons_are_rejected(self) -> None:
+        # bool is an int subclass; it must not pass as a season.
+        for season in (True, 2026.0, "2026", None):
+            with self.subTest(season=season):
+                with self.assertRaises(TypeError):
+                    make_identity(season=season)
+
+    def test_game_discriminator_defaults_to_none_and_is_validated(self) -> None:
+        self.assertIsNone(make_identity().game_discriminator)
+
+        for invalid in ("", "   ", " doubleheader-2", "doubleheader-2 "):
+            with self.subTest(value=invalid):
+                with self.assertRaises(ValueError):
+                    make_identity(game_discriminator=invalid)
+        with self.assertRaises(TypeError):
+            make_identity(game_discriminator=2)
+
+    def test_identity_equality_and_hash_cover_all_fields(self) -> None:
+        identity = make_identity()
+        same = make_identity()
+
+        self.assertEqual(identity, same)
+        self.assertEqual(hash(identity), hash(same))
+        self.assertEqual(len({identity, same}), 1)
+
+        # Same participants alone never imply the same match: the canonical
+        # game id and the discriminator are part of the identity.
+        self.assertNotEqual(
+            identity, make_identity(canonical_game_id="wbc-2026-002")
+        )
+        self.assertNotEqual(
+            make_identity(game_discriminator="doubleheader-1"),
+            make_identity(game_discriminator="doubleheader-2"),
+        )
+        self.assertNotEqual(
+            identity, make_identity(game_discriminator="doubleheader-1")
+        )
+        self.assertNotEqual(
+            identity,
+            make_identity(
+                home_participant="Japan", away_participant="Taiwan"
+            ),
+        )
+
+    def test_identity_is_immutable(self) -> None:
+        identity = make_identity()
+
+        with self.assertRaises(FrozenInstanceError):
+            identity.canonical_game_id = "wbc-2026-999"  # type: ignore[misc]
 
 
 class UtcTimestampTests(unittest.TestCase):
