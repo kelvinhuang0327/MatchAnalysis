@@ -33,7 +33,13 @@ settles nothing. Phase 13 adds a prospective scope-coverage contract
 (`VoidProspectiveScopeCoverageContract` /
 `build_void_prospective_scope_coverage_contract`, schema
 `p44a.void_prospective_scope_coverage_contract.v1`) proving a summary
-covers exactly its declared scope; it settles nothing.
+covers exactly its declared scope; it settles nothing. Phase 14 adds a
+prospective evidence-manifest contract
+(`VoidProspectiveEvidenceManifestContract` /
+`build_void_prospective_evidence_manifest_contract`, schema
+`p44a.void_prospective_evidence_manifest_contract.v1`) binding a summary
+to its exact coverage proof under one canonical evidence digest; it
+settles nothing.
 
 ## Current state
 
@@ -103,6 +109,15 @@ covers exactly its declared scope; it settles nothing.
   remains pending, grading stays disabled, and owner approval is
   still required. No settlement path consumes it, so it grades and
   settles nothing.
+- The prospective evidence-manifest contract now binds a summary's
+  totals/replay count to its exact scope-coverage proof (same
+  positions, identities, and count; a mismatched pairing is rejected
+  fail-closed) and pins both payloads under one canonical
+  `evidence_digest`, so owner-review evidence cannot swap totals or
+  coverage after the fact without the digest mismatching.
+  `settlement_applied` is false, every position remains pending,
+  grading stays disabled, and owner approval is still required. No
+  settlement path consumes it, so it grades and settles nothing.
 - Paper positions only; nothing here submits or supports real bets.
 
 ## Design for future VOID support
@@ -146,7 +161,9 @@ enumerated-scope aggregation/idempotent-replay counting/conflict
 rejection and rejects empty scope and settled claims, the
 prospective scope-coverage contract pins exact declared-scope
 coverage and rejects missing/unexpected/empty/duplicated scope and
-settled claims, the disclosure contract pins the not-supported
+settled claims, the prospective evidence-manifest contract pins the
+summary/coverage binding and evidence digest and rejects mismatched
+pairings, tampered totals/digests, and settled claims, the disclosure contract pins the not-supported
 `void_support` marker,
 disabled grading, and the change-only-with-grading policy, rejects
 claiming support or enabled grading, and keeps the marker in sync

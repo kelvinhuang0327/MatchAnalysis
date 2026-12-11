@@ -7,7 +7,8 @@ contract, Phase 9 the disclosure contract, Phase 10 the
 not-approved activation decision-record template, and Phase 11 the
 prospective (shadow) evaluation contract, and Phase 12 the
 prospective evaluation summary contract, and Phase 13 the
-prospective scope-coverage contract; none is consumed by
+prospective scope-coverage contract, and Phase 14 the
+prospective evidence-manifest contract; none is consumed by
 any settlement path. These tests lock the fail-closed behavior so
 enabling VOID grading must change them deliberately, together with a
 decision record.
@@ -28,6 +29,7 @@ from match_analysis.application.use_cases.p44a_normalized_workflow_input import 
     P44A_VOID_DISCLOSURE_SCHEMA,
     P44A_VOID_GRADING_ECONOMICS_SCHEMA,
     P44A_VOID_IDENTITY_IDEMPOTENCY_SCHEMA,
+    P44A_VOID_PROSPECTIVE_EVIDENCE_MANIFEST_SCHEMA,
     P44A_VOID_PROSPECTIVE_EVALUATION_SCHEMA,
     P44A_VOID_PROSPECTIVE_EVALUATION_SUMMARY_SCHEMA,
     P44A_VOID_PROSPECTIVE_SCOPE_COVERAGE_SCHEMA,
@@ -43,12 +45,14 @@ from match_analysis.application.use_cases.p44a_normalized_workflow_input import 
     VoidGradingEconomicsContract,
     VoidIdentityIdempotencyContract,
     VoidProspectiveEvaluationContract,
+    VoidProspectiveEvidenceManifestContract,
     VoidProspectiveEvaluationSummaryContract,
     VoidProspectiveScopeCoverageContract,
     build_void_disclosure_contract,
     build_void_grading_economics_contract,
     build_void_identity_idempotency_contract,
     build_void_prospective_evaluation_contract,
+    build_void_prospective_evidence_manifest_contract,
     build_void_prospective_evaluation_summary_contract,
     build_void_prospective_scope_coverage_contract,
     classify_void_identity_replay,
@@ -549,6 +553,7 @@ class VoidSettlementContractTests(unittest.TestCase):
             "p44a.void_prospective_evaluation_contract.v1",
             "p44a.void_prospective_evaluation_summary_contract.v1",
             "p44a.void_prospective_scope_coverage_contract.v1",
+            "p44a.void_prospective_evidence_manifest_contract.v1",
         ):
             with self.subTest(required=required):
                 self.assertIn(required, text)
@@ -980,6 +985,163 @@ class VoidSettlementContractTests(unittest.TestCase):
             with self.subTest(code=code, overrides=overrides):
                 with self.assertRaisesRegex(ValueError, code):
                     replace(coverage, **overrides)
+
+    def _manifest_contract(
+        self,
+    ) -> VoidProspectiveEvidenceManifestContract:
+        summary = self._summary_contract()
+        coverage = build_void_prospective_scope_coverage_contract(
+            summary, ["a" * 64, "b" * 64]
+        )
+        return build_void_prospective_evidence_manifest_contract(
+            summary, coverage
+        )
+
+    def test_void_prospective_manifest_binds_summary_and_coverage(
+        self,
+    ) -> None:
+        summary = self._summary_contract()
+        coverage = build_void_prospective_scope_coverage_contract(
+            summary, ["b" * 64, "a" * 64]
+        )
+        manifest = build_void_prospective_evidence_manifest_contract(
+            summary, coverage
+        )
+        self.assertIsInstance(
+            manifest, VoidProspectiveEvidenceManifestContract
+        )
+        self.assertEqual(
+            manifest.prediction_row_ids, summary.prediction_row_ids
+        )
+        self.assertEqual(
+            manifest.void_identity_ids, summary.void_identity_ids
+        )
+        self.assertEqual(manifest.would_be_void_count, 2)
+        self.assertEqual(manifest.total_stake_units, Decimal("3.5"))
+        self.assertEqual(
+            manifest.total_returned_stake_units, Decimal("3.5")
+        )
+        self.assertTrue(manifest.scope_complete)
+        self.assertEqual(len(manifest.evidence_digest), 64)
+        # Deterministic: rebuilding from the same evidence pins
+        # the same digest for owner review.
+        self.assertEqual(
+            manifest.evidence_digest,
+            self._manifest_contract().evidence_digest,
+        )
+        # Shadow evidence only: nothing settled, positions pending,
+        # grading disabled, owner approval still required.
+        self.assertFalse(manifest.settlement_applied)
+        self.assertTrue(manifest.positions_remain_pending)
+        self.assertTrue(manifest.requires_owner_approval)
+        self.assertFalse(manifest.void_grading_enabled)
+        self.assertEqual(
+            manifest.void_support, VOID_SUPPORT_NOT_SUPPORTED
+        )
+        self.assertFalse(hasattr(manifest, "to_p40_outcome"))
+        payload = manifest.to_payload()
+        self.assertEqual(
+            payload["schema_version"],
+            P44A_VOID_PROSPECTIVE_EVIDENCE_MANIFEST_SCHEMA,
+        )
+        self.assertEqual(
+            payload["evidence_digest"], manifest.evidence_digest
+        )
+        self.assertEqual(payload["settlement_applied"], False)
+
+    def test_void_prospective_manifest_rejects_mismatched_evidence(
+        self,
+    ) -> None:
+        summary = self._summary_contract()
+        # Coverage proven for a different scope cannot be paired
+        # with this summary's totals.
+        other_summary = build_void_prospective_evaluation_summary_contract(
+            [self._prospective_contract()]
+        )
+        other_coverage = build_void_prospective_scope_coverage_contract(
+            other_summary, ["a" * 64]
+        )
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "VOID_PROSPECTIVE_MANIFEST_SCOPE_MISMATCH_FAIL_CLOSED",
+        ):
+            build_void_prospective_evidence_manifest_contract(
+                summary, other_coverage
+            )
+        coverage = build_void_prospective_scope_coverage_contract(
+            summary, ["a" * 64, "b" * 64]
+        )
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "VOID_PROSPECTIVE_MANIFEST_INVALID_SUMMARY_FAIL_CLOSED",
+        ):
+            build_void_prospective_evidence_manifest_contract(
+                _void_authority_payload(),  # type: ignore[arg-type]
+                coverage,
+            )
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "VOID_PROSPECTIVE_MANIFEST_INVALID_COVERAGE_FAIL_CLOSED",
+        ):
+            build_void_prospective_evidence_manifest_contract(
+                summary,
+                _void_authority_payload(),  # type: ignore[arg-type]
+            )
+
+    def test_void_prospective_manifest_rejects_tampered_or_settled(
+        self,
+    ) -> None:
+        manifest = self._manifest_contract()
+        for overrides, code in (
+            (
+                {"settlement_applied": True},
+                "VOID_PROSPECTIVE_MANIFEST_NOT_SETTLED_FAIL_CLOSED",
+            ),
+            (
+                {"positions_remain_pending": False},
+                "VOID_PROSPECTIVE_MANIFEST_NOT_SETTLED_FAIL_CLOSED",
+            ),
+            (
+                {"requires_owner_approval": False},
+                "VOID_PROSPECTIVE_MANIFEST_NOT_SETTLED_FAIL_CLOSED",
+            ),
+            (
+                {"void_grading_enabled": True},
+                "VOID_PROSPECTIVE_MANIFEST_DISCLOSURE_FAIL_CLOSED",
+            ),
+            (
+                {"void_support": "SUPPORTED"},
+                "VOID_PROSPECTIVE_MANIFEST_DISCLOSURE_FAIL_CLOSED",
+            ),
+            (
+                {"scope_complete": False},
+                "VOID_PROSPECTIVE_MANIFEST_SCOPE_FAIL_CLOSED",
+            ),
+            (
+                {"total_net_paper_units": Decimal("-1")},
+                "VOID_PROSPECTIVE_MANIFEST_ECONOMICS_FAIL_CLOSED",
+            ),
+            # Swapping totals or the digest after the fact breaks
+            # the pinned evidence digest.
+            (
+                {
+                    "total_stake_units": Decimal("9"),
+                    "total_returned_stake_units": Decimal("9"),
+                },
+                "VOID_PROSPECTIVE_MANIFEST_DIGEST_FAIL_CLOSED",
+            ),
+            (
+                {"evidence_digest": "0" * 64},
+                "VOID_PROSPECTIVE_MANIFEST_DIGEST_FAIL_CLOSED",
+            ),
+            (
+                {"summary_schema_version": "p44a.other.v1"},
+                "VOID_PROSPECTIVE_MANIFEST_SCHEMA_FAIL_CLOSED",
+            ),
+        ):
+            with self.subTest(code=code, overrides=overrides):
+                with self.assertRaisesRegex(ValueError, code):
+                    replace(manifest, **overrides)
 
 
 if __name__ == "__main__":
