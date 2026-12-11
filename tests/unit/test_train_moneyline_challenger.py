@@ -11,6 +11,11 @@ import unittest
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPOSITORY_ROOT / "src"))
 
+from tests.legacy_fit_runtime import (
+    LEGACY_FIT_RUNTIME_SKIP_REASON,
+    legacy_fit_runtime_available,
+)
+
 from match_analysis.application.use_cases.train_moneyline_challenger import (
     P22B_DATASET_FINGERPRINT,
     P22B_DEFAULT_FIT_RUNTIME,
@@ -82,6 +87,7 @@ class TrainMoneylineChallengerTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 load_p22a_training_dataset(dataset_path, summary_path)
 
+    @unittest.skipUnless(legacy_fit_runtime_available(), LEGACY_FIT_RUNTIME_SKIP_REASON)
     def test_double_training_reproduces_fitted_state_and_artifact(self) -> None:
         first = self.train()
         second = self.train()
@@ -92,6 +98,7 @@ class TrainMoneylineChallengerTests(unittest.TestCase):
             second.to_inference_artifact().to_projection(),
         )
 
+    @unittest.skipUnless(legacy_fit_runtime_available(), LEGACY_FIT_RUNTIME_SKIP_REASON)
     def test_source_row_order_does_not_change_fitted_artifact(self) -> None:
         rows = DATASET_PATH.read_text(encoding="utf-8").splitlines()
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -113,6 +120,7 @@ class TrainMoneylineChallengerTests(unittest.TestCase):
             self.assertEqual(original.fingerprint(), reordered_artifact.fingerprint())
             self.assertEqual(original.to_projection(), reordered_artifact.to_projection())
 
+    @unittest.skipUnless(legacy_fit_runtime_available(), LEGACY_FIT_RUNTIME_SKIP_REASON)
     def test_artifact_claims_do_not_select_or_promote_a_model(self) -> None:
         projection = self.train().to_projection()
         self.assertEqual(projection["model_role"], "CHALLENGER")

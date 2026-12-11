@@ -10,6 +10,11 @@ import unittest
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPOSITORY_ROOT / "src"))
 
+from tests.legacy_fit_runtime import (
+    LEGACY_FIT_RUNTIME_SKIP_REASON,
+    legacy_fit_runtime_available,
+)
+
 from match_analysis.application.use_cases.moneyline_inference_artifacts import (
     load_moneyline_model_artifact,
 )
@@ -101,6 +106,7 @@ class P22BDeterministicChallengerTests(unittest.TestCase):
         self.assertGreater(first, Decimal("0"))
         self.assertLess(first, Decimal("1"))
 
+    @unittest.skipUnless(legacy_fit_runtime_available(), LEGACY_FIT_RUNTIME_SKIP_REASON)
     def test_training_reproduces_committed_artifact(self) -> None:
         artifact = train_moneyline_challenger(
             DATASET_PATH,

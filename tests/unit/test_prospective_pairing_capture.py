@@ -8,8 +8,8 @@ import tempfile
 import unittest
 from urllib.request import Request
 
-from test_p50c_market_comparison import _prediction, _quote
-from test_p52a_daily_moneyline_prediction_freeze import _build_mock_schedule_payload, MockMLBOpener
+from tests.unit.test_p50c_market_comparison import _prediction, _quote
+from tests.unit.test_p52a_daily_moneyline_prediction_freeze import _build_mock_schedule_payload, MockMLBOpener
 from match_analysis.application.use_cases.prospective_pairing_capture import (
     SourceCaptures, assess_pair, collect_once, replay_capture,
 )
