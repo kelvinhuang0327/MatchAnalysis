@@ -3,7 +3,8 @@
 VOID settlement grading is not implemented. Phase 6 added the authority
 contract (explicit terminal non-played evidence), Phase 7 the
 grading/economics contract, Phase 8 the identity/idempotency
-contract, and Phase 9 the disclosure contract; none is consumed by
+contract, Phase 9 the disclosure contract, and Phase 10 the
+not-approved activation decision-record template; none is consumed by
 any settlement path. These tests lock the fail-closed behavior so
 enabling VOID grading must change them deliberately, together with a
 decision record.
@@ -502,6 +503,42 @@ class VoidSettlementContractTests(unittest.TestCase):
             with self.subTest(relative=relative):
                 text = (root / relative).read_text(encoding="utf-8")
                 self.assertIn("not support VOID grading", text)
+
+    def test_void_activation_decision_record_template_not_approved(
+        self,
+    ) -> None:
+        # Phase 10: the pre-activation decision record is a template
+        # only. It must keep the gate fields (preconditions, risks,
+        # rollback, owner decisions, sign-off) and must not claim
+        # approval or enabled grading ahead of an owner decision.
+        root = Path(__file__).resolve().parents[2]
+        text = (root / "docs/void-activation-decision-record.md").read_text(
+            encoding="utf-8"
+        )
+        for required in (
+            "Status: TEMPLATE_NOT_APPROVED",
+            "Decision ID: TBD",
+            "Owner: TBD",
+            "Approver: TBD",
+            "void_support: "
+            "NOT_SUPPORTED_BY_CURRENT_OFFICIAL_RESULT_CONTRACT",
+            "void_grading_enabled: false",
+            "## Activation preconditions",
+            "## Risks",
+            "## Rollback",
+            "## Owner decisions required",
+            "## Sign-off",
+            "p44a.normalized_void_authority_input.v1",
+            "p44a.void_grading_economics_contract.v1",
+            "p44a.void_identity_idempotency_contract.v1",
+            "p44a.void_disclosure_contract.v1",
+        ):
+            with self.subTest(required=required):
+                self.assertIn(required, text)
+        self.assertNotIn("Status: Approved", text)
+        self.assertNotIn("void_grading_enabled: true", text)
+        # The template changes nothing: grading stays disabled.
+        self.assertFalse(build_void_disclosure_contract().void_grading_enabled)
 
 
 if __name__ == "__main__":

@@ -14,3 +14,4 @@
 - No scheduler, database, frontend, model training, automatic promotion,
   Run Line support, or Kelly sizing.
 - [VOID settlement design (not yet implemented)](void-settlement-design.md)
+- [VOID activation decision record (template, not approved)](void-activation-decision-record.md)
