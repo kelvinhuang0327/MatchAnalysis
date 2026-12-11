@@ -3,8 +3,9 @@
 VOID settlement grading is not implemented. Phase 6 added the authority
 contract (explicit terminal non-played evidence), Phase 7 the
 grading/economics contract, Phase 8 the identity/idempotency
-contract, Phase 9 the disclosure contract, and Phase 10 the
-not-approved activation decision-record template; none is consumed by
+contract, Phase 9 the disclosure contract, Phase 10 the
+not-approved activation decision-record template, and Phase 11 the
+prospective (shadow) evaluation contract; none is consumed by
 any settlement path. These tests lock the fail-closed behavior so
 enabling VOID grading must change them deliberately, together with a
 decision record.
@@ -25,18 +26,23 @@ from match_analysis.application.use_cases.p44a_normalized_workflow_input import 
     P44A_VOID_DISCLOSURE_SCHEMA,
     P44A_VOID_GRADING_ECONOMICS_SCHEMA,
     P44A_VOID_IDENTITY_IDEMPOTENCY_SCHEMA,
+    P44A_VOID_PROSPECTIVE_EVALUATION_SCHEMA,
     TERMINAL_NON_PLAYED_STATUS,
     VOID_CONFLICT_POLICY,
     VOID_DISCLOSURE_CHANGE_POLICY,
+    VOID_PROSPECTIVE_EVALUATION_MODE,
+    VOID_PROSPECTIVE_OUTCOME,
     VOID_REPLAY_POLICY,
     VOID_SUPPORT_NOT_SUPPORTED,
     NormalizedResultRecord,
     VoidDisclosureContract,
     VoidGradingEconomicsContract,
     VoidIdentityIdempotencyContract,
+    VoidProspectiveEvaluationContract,
     build_void_disclosure_contract,
     build_void_grading_economics_contract,
     build_void_identity_idempotency_contract,
+    build_void_prospective_evaluation_contract,
     classify_void_identity_replay,
     parse_normalized_result_payload,
     parse_normalized_void_authority_payload,
@@ -532,6 +538,7 @@ class VoidSettlementContractTests(unittest.TestCase):
             "p44a.void_grading_economics_contract.v1",
             "p44a.void_identity_idempotency_contract.v1",
             "p44a.void_disclosure_contract.v1",
+            "p44a.void_prospective_evaluation_contract.v1",
         ):
             with self.subTest(required=required):
                 self.assertIn(required, text)
@@ -539,6 +546,143 @@ class VoidSettlementContractTests(unittest.TestCase):
         self.assertNotIn("void_grading_enabled: true", text)
         # The template changes nothing: grading stays disabled.
         self.assertFalse(build_void_disclosure_contract().void_grading_enabled)
+
+    def _prospective_contract(
+        self,
+    ) -> VoidProspectiveEvaluationContract:
+        authority = parse_normalized_void_authority_payload(
+            _void_authority_payload()
+        )
+        economics = build_void_grading_economics_contract(
+            authority, stake_units="1"
+        )
+        identity = build_void_identity_idempotency_contract(
+            authority, economics
+        )
+        return build_void_prospective_evaluation_contract(
+            authority, economics, identity
+        )
+
+    def test_void_prospective_evaluation_is_shadow_only(self) -> None:
+        contract = self._prospective_contract()
+        self.assertIsInstance(contract, VoidProspectiveEvaluationContract)
+        self.assertEqual(
+            contract.evaluation_mode, VOID_PROSPECTIVE_EVALUATION_MODE
+        )
+        self.assertEqual(
+            contract.prospective_outcome, VOID_PROSPECTIVE_OUTCOME
+        )
+        # Shadow evidence only: nothing settled, position pending,
+        # grading disabled, owner approval still required.
+        self.assertFalse(contract.settlement_applied)
+        self.assertTrue(contract.position_remains_pending)
+        self.assertTrue(contract.requires_owner_approval)
+        self.assertFalse(contract.void_grading_enabled)
+        self.assertEqual(contract.void_support, VOID_SUPPORT_NOT_SUPPORTED)
+        self.assertEqual(contract.returned_stake_units, Decimal("1"))
+        self.assertEqual(contract.net_paper_units, Decimal("0"))
+        self.assertEqual(contract.paper_cost_units, Decimal("0"))
+        self.assertFalse(hasattr(contract, "to_p40_outcome"))
+        payload = contract.to_payload()
+        self.assertEqual(
+            payload["schema_version"],
+            P44A_VOID_PROSPECTIVE_EVALUATION_SCHEMA,
+        )
+        self.assertEqual(payload["settlement_applied"], False)
+        self.assertEqual(payload["position_remains_pending"], True)
+        self.assertEqual(len(str(payload["void_identity_id"])), 64)
+
+    def test_void_prospective_evaluation_rejects_settled_claims(
+        self,
+    ) -> None:
+        contract = self._prospective_contract()
+        for overrides, code in (
+            (
+                {"settlement_applied": True},
+                "VOID_PROSPECTIVE_NOT_SETTLED_FAIL_CLOSED",
+            ),
+            (
+                {"position_remains_pending": False},
+                "VOID_PROSPECTIVE_NOT_SETTLED_FAIL_CLOSED",
+            ),
+            (
+                {"requires_owner_approval": False},
+                "VOID_PROSPECTIVE_NOT_SETTLED_FAIL_CLOSED",
+            ),
+            (
+                {"prospective_outcome": "VOID"},
+                "VOID_PROSPECTIVE_NOT_SETTLED_FAIL_CLOSED",
+            ),
+            (
+                {"void_grading_enabled": True},
+                "VOID_PROSPECTIVE_DISCLOSURE_FAIL_CLOSED",
+            ),
+            (
+                {"void_support": "SUPPORTED"},
+                "VOID_PROSPECTIVE_DISCLOSURE_FAIL_CLOSED",
+            ),
+            (
+                {"net_paper_units": Decimal("-1")},
+                "VOID_PROSPECTIVE_ECONOMICS_FAIL_CLOSED",
+            ),
+            (
+                {"included_in_roi_denominator": True},
+                "VOID_PROSPECTIVE_DENOMINATOR_FAIL_CLOSED",
+            ),
+        ):
+            with self.subTest(code=code, overrides=overrides):
+                with self.assertRaisesRegex(ValueError, code):
+                    replace(contract, **overrides)
+
+    def test_void_prospective_evaluation_binds_all_contracts(self) -> None:
+        authority = parse_normalized_void_authority_payload(
+            _void_authority_payload()
+        )
+        economics = build_void_grading_economics_contract(
+            authority, stake_units="1"
+        )
+        identity = build_void_identity_idempotency_contract(
+            authority, economics
+        )
+        other_authority = parse_normalized_void_authority_payload(
+            _void_authority_payload(
+                prediction_row_id="b" * 64, provider_game_id="fixture-game-2"
+            )
+        )
+        other_economics = build_void_grading_economics_contract(
+            other_authority, stake_units="1"
+        )
+        other_identity = build_void_identity_idempotency_contract(
+            other_authority, other_economics
+        )
+        # Evidence from another position/game cannot be mixed in.
+        with self.assertRaisesRegex(
+            RuntimeError, "VOID_PROSPECTIVE_ECONOMICS_MISMATCH_FAIL_CLOSED"
+        ):
+            build_void_prospective_evaluation_contract(
+                authority, other_economics, identity
+            )
+        with self.assertRaisesRegex(
+            RuntimeError, "VOID_PROSPECTIVE_IDENTITY_MISMATCH_FAIL_CLOSED"
+        ):
+            build_void_prospective_evaluation_contract(
+                authority, economics, other_identity
+            )
+        with self.assertRaisesRegex(
+            RuntimeError, "VOID_AUTHORITY_NOT_TERMINAL_FAIL_CLOSED"
+        ):
+            build_void_prospective_evaluation_contract(
+                replace(authority, status="Cancelled"), economics, identity
+            )
+        with self.assertRaisesRegex(
+            RuntimeError, "VOID_PROSPECTIVE_DISCLOSURE_FAIL_CLOSED"
+        ):
+            build_void_prospective_evaluation_contract(
+                authority,
+                economics,
+                identity,
+                disclosure=_void_authority_payload(),  # type: ignore[arg-type]
+            )
 
 
 if __name__ == "__main__":

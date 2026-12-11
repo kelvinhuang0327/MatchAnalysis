@@ -18,7 +18,12 @@ behavior in `docs/settlement-contract.md` remains authoritative until
 a decision record supersedes it. Phase 10 adds
 `docs/void-activation-decision-record.md`, a `TEMPLATE_NOT_APPROVED`
 pre-activation template listing preconditions, risks, rollback, and
-owner decisions; it approves and enables nothing.
+owner decisions; it approves and enables nothing. Phase 11 adds a
+prospective (shadow) evaluation contract
+(`VoidProspectiveEvaluationContract` /
+`build_void_prospective_evaluation_contract`, schema
+`p44a.void_prospective_evaluation_contract.v1`) binding steps 1-5
+into pre-activation evidence; it settles nothing.
 
 ## Current state
 
@@ -60,6 +65,15 @@ owner decisions; it approves and enables nothing.
   never ahead of the grading it describes. Claiming support or
   enabled grading fails closed at construction. No settlement path
   consumes this contract yet, so it grades and settles nothing.
+- The prospective evaluation contract now reports, from authority +
+  economics + identity + disclosure bound to the same position/game,
+  the outcome VOID grading would produce if activated
+  (`WOULD_BE_VOID_IF_ACTIVATED`, stake returned, net/cost `0`), in
+  `PROSPECTIVE_SHADOW_ONLY_NOT_SETTLED` mode: `settlement_applied`
+  is false, the position remains pending, grading stays disabled,
+  and owner approval is still required. Claiming a settlement was
+  applied or approval is unnecessary fails closed. No settlement
+  path consumes it, so it grades and settles nothing.
 - Paper positions only; nothing here submits or supports real bets.
 
 ## Design for future VOID support
@@ -96,7 +110,10 @@ rules and rejects invalid stakes, tampered authority records, and
 inconsistent economics, the identity contract pins deterministic
 identity/idempotent replay/conflict rejection and rejects tampered
 identities, mismatched economics, and overwrite policies, the
-disclosure contract pins the not-supported `void_support` marker,
+prospective evaluation contract pins shadow-only/not-settled/
+pending/owner-approval-required and rejects mixed-position evidence
+and settled claims, the disclosure contract pins the not-supported
+`void_support` marker,
 disabled grading, and the change-only-with-grading policy, rejects
 claiming support or enabled grading, and keeps the marker in sync
 across metrics, this document, the settlement contract, and the
