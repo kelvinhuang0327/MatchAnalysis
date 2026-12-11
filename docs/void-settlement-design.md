@@ -15,7 +15,10 @@ a contract only (`VoidDisclosureContract` /
 `p44a.void_disclosure_contract.v1`). No contract is consumed by any
 settlement path. This changes no settlement semantics; the current
 behavior in `docs/settlement-contract.md` remains authoritative until
-a decision record supersedes it.
+a decision record supersedes it. Phase 10 adds
+`docs/void-activation-decision-record.md`, a `TEMPLATE_NOT_APPROVED`
+pre-activation template listing preconditions, risks, rollback, and
+owner decisions; it approves and enables nothing.
 
 ## Current state
 
