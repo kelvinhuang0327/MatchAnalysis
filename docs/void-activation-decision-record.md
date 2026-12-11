@@ -55,9 +55,11 @@ before activation; an unchecked or `TBD` item blocks activation.
   (`p44a.void_prospective_evaluation_contract.v1`,
   `PROSPECTIVE_SHADOW_ONLY_NOT_SETTLED`) over an enumerated scope,
   summarized as `p44a.void_prospective_evaluation_summary_contract.v1`
-  (exact replays counted once, conflicts rejected fail-closed), are
-  attached for owner review; they applied no settlement and left
-  positions pending: TBD.
+  (exact replays counted once, conflicts rejected fail-closed), with
+  exact declared-scope coverage proven as
+  `p44a.void_prospective_scope_coverage_contract.v1` (no missing or
+  unexpected positions), are attached for owner review; they applied
+  no settlement and left positions pending: TBD.
 - [ ] Wiring: the settlement path that will consume the contracts, its
   producer of VOID records, and its persistence/replay behavior are named
   here with test evidence: TBD.

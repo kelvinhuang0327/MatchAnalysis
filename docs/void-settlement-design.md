@@ -29,7 +29,11 @@ prospective evaluation summary contract
 `build_void_prospective_evaluation_summary_contract`, schema
 `p44a.void_prospective_evaluation_summary_contract.v1`) aggregating
 shadow evaluations over an enumerated scope for owner review; it
-settles nothing.
+settles nothing. Phase 13 adds a prospective scope-coverage contract
+(`VoidProspectiveScopeCoverageContract` /
+`build_void_prospective_scope_coverage_contract`, schema
+`p44a.void_prospective_scope_coverage_contract.v1`) proving a summary
+covers exactly its declared scope; it settles nothing.
 
 ## Current state
 
@@ -90,6 +94,15 @@ settles nothing.
   position remains pending, grading stays disabled, and owner
   approval is still required. No settlement path consumes it, so it
   grades and settles nothing.
+- The prospective scope-coverage contract now binds a summary to the
+  explicitly enumerated positions an owner review claims to cover:
+  a missing pending position, an unexpected position outside the
+  declared scope, an empty scope, or a duplicated scope entry is
+  rejected fail-closed, so partial shadow evidence cannot pass as
+  complete coverage. `settlement_applied` is false, every position
+  remains pending, grading stays disabled, and owner approval is
+  still required. No settlement path consumes it, so it grades and
+  settles nothing.
 - Paper positions only; nothing here submits or supports real bets.
 
 ## Design for future VOID support
@@ -130,7 +143,10 @@ prospective evaluation contract pins shadow-only/not-settled/
 pending/owner-approval-required and rejects mixed-position evidence
 and settled claims, the prospective summary contract pins
 enumerated-scope aggregation/idempotent-replay counting/conflict
-rejection and rejects empty scope and settled claims, the disclosure contract pins the not-supported
+rejection and rejects empty scope and settled claims, the
+prospective scope-coverage contract pins exact declared-scope
+coverage and rejects missing/unexpected/empty/duplicated scope and
+settled claims, the disclosure contract pins the not-supported
 `void_support` marker,
 disabled grading, and the change-only-with-grading policy, rejects
 claiming support or enabled grading, and keeps the marker in sync
