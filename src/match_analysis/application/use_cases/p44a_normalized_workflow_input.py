@@ -9,7 +9,7 @@ projects onto P40AOutcomeRow without changing settlement math.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from hashlib import sha256
 import json
@@ -48,6 +48,9 @@ P44A_VOID_IDENTITY_IDEMPOTENCY_SCHEMA = (
 P44A_VOID_DISCLOSURE_SCHEMA = "p44a.void_disclosure_contract.v1"
 P44A_VOID_PROSPECTIVE_EVALUATION_SCHEMA = (
     "p44a.void_prospective_evaluation_contract.v1"
+)
+P44A_VOID_PROSPECTIVE_EVALUATION_SUMMARY_SCHEMA = (
+    "p44a.void_prospective_evaluation_summary_contract.v1"
 )
 # Prospective evaluation is shadow-only evidence for a future owner
 # decision: it reports what VOID grading would do if activated, while
@@ -1412,6 +1415,227 @@ def build_void_prospective_evaluation_contract(
         prospective_outcome=VOID_PROSPECTIVE_OUTCOME,
         settlement_applied=False,
         position_remains_pending=True,
+        requires_owner_approval=True,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class VoidProspectiveEvaluationSummaryContract:
+    """Enumerated-scope summary of shadow VOID evidence (Phase 12).
+
+    Aggregates prospective evaluations for owner review over an
+    explicitly enumerated scope: exact replays of the same
+    ``void_identity_id`` count once (idempotent, design step 4), and
+    the totals report the stake VOID grading *would* return if
+    activated, at net/cost zero. It applies no settlement:
+    ``settlement_applied`` is false, every position remains pending,
+    ``void_grading_enabled`` is false, and owner approval is still
+    required. No settlement path consumes this contract, and it has
+    no settlement projection. Empty scope, non-canonical identity
+    lists, inconsistent totals, or any settled/enabled claim fails
+    closed at construction.
+    """
+
+    prediction_row_ids: tuple[str, ...]
+    void_identity_ids: tuple[str, ...]
+    would_be_void_count: int
+    replayed_duplicate_count: int
+    total_stake_units: Decimal
+    total_returned_stake_units: Decimal
+    total_net_paper_units: Decimal
+    total_paper_cost_units: Decimal
+    void_support: str
+    void_grading_enabled: bool
+    evaluation_mode: str
+    prospective_outcome: str
+    settlement_applied: bool
+    positions_remain_pending: bool
+    requires_owner_approval: bool
+
+    def __post_init__(self) -> None:
+        for field_name in ("prediction_row_ids", "void_identity_ids"):
+            ids = getattr(self, field_name)
+            if (
+                not isinstance(ids, tuple)
+                or not ids
+                or tuple(sorted(set(ids))) != ids
+            ):
+                raise ValueError(
+                    "VOID_PROSPECTIVE_SUMMARY_SCOPE_FAIL_CLOSED "
+                    f"{field_name} must be a non-empty, sorted, "
+                    "duplicate-free tuple enumerating the scope"
+                )
+            for value in ids:
+                _sha(value, field_name=field_name)
+        if (
+            isinstance(self.would_be_void_count, bool)
+            or not isinstance(self.would_be_void_count, int)
+            or self.would_be_void_count != len(self.void_identity_ids)
+            or len(self.prediction_row_ids) != len(self.void_identity_ids)
+            or isinstance(self.replayed_duplicate_count, bool)
+            or not isinstance(self.replayed_duplicate_count, int)
+            or self.replayed_duplicate_count < 0
+        ):
+            raise ValueError(
+                "VOID_PROSPECTIVE_SUMMARY_SCOPE_FAIL_CLOSED "
+                "would_be_void_count must match the enumerated "
+                "identities and replayed_duplicate_count must be a "
+                "non-negative integer"
+            )
+        for field_name in (
+            "total_stake_units",
+            "total_returned_stake_units",
+            "total_net_paper_units",
+            "total_paper_cost_units",
+        ):
+            value = getattr(self, field_name)
+            if isinstance(value, bool):
+                raise ValueError(f"{field_name} must be a finite decimal")
+            object.__setattr__(
+                self, field_name, _decimal(value, field_name=field_name)
+            )
+        if self.total_stake_units <= 0 or (
+            self.total_returned_stake_units != self.total_stake_units
+        ) or self.total_net_paper_units != 0 or (
+            self.total_paper_cost_units != 0
+        ):
+            raise ValueError(
+                "VOID_PROSPECTIVE_SUMMARY_ECONOMICS_FAIL_CLOSED "
+                "prospective VOID summary must return the full "
+                "positive total stake at net/cost zero"
+            )
+        if (
+            self.void_support != VOID_SUPPORT_NOT_SUPPORTED
+            or self.void_grading_enabled is not False
+        ):
+            raise ValueError(
+                "VOID_PROSPECTIVE_SUMMARY_DISCLOSURE_FAIL_CLOSED "
+                "prospective summary must disclose VOID grading as "
+                "not supported and not enabled"
+            )
+        if (
+            self.evaluation_mode != VOID_PROSPECTIVE_EVALUATION_MODE
+            or self.prospective_outcome != VOID_PROSPECTIVE_OUTCOME
+            or self.settlement_applied is not False
+            or self.positions_remain_pending is not True
+            or self.requires_owner_approval is not True
+        ):
+            raise ValueError(
+                "VOID_PROSPECTIVE_SUMMARY_NOT_SETTLED_FAIL_CLOSED "
+                "prospective summary is shadow-only: it applies no "
+                "settlement, positions remain pending, and owner "
+                "approval is still required for activation"
+            )
+
+    def to_payload(self) -> dict[str, Any]:
+        return {
+            "schema_version": (
+                P44A_VOID_PROSPECTIVE_EVALUATION_SUMMARY_SCHEMA
+            ),
+            "prediction_row_ids": list(self.prediction_row_ids),
+            "void_identity_ids": list(self.void_identity_ids),
+            "would_be_void_count": self.would_be_void_count,
+            "replayed_duplicate_count": self.replayed_duplicate_count,
+            "total_stake_units": _void_decimal_text(
+                self.total_stake_units
+            ),
+            "total_returned_stake_units": _void_decimal_text(
+                self.total_returned_stake_units
+            ),
+            "total_net_paper_units": _void_decimal_text(
+                self.total_net_paper_units
+            ),
+            "total_paper_cost_units": _void_decimal_text(
+                self.total_paper_cost_units
+            ),
+            "void_support": self.void_support,
+            "void_grading_enabled": self.void_grading_enabled,
+            "evaluation_mode": self.evaluation_mode,
+            "prospective_outcome": self.prospective_outcome,
+            "settlement_applied": self.settlement_applied,
+            "positions_remain_pending": self.positions_remain_pending,
+            "requires_owner_approval": self.requires_owner_approval,
+        }
+
+
+def build_void_prospective_evaluation_summary_contract(
+    evaluations: Sequence[VoidProspectiveEvaluationContract],
+) -> VoidProspectiveEvaluationSummaryContract:
+    """Summarize shadow VOID evidence over an enumerated scope.
+
+    Every evaluation is re-validated. An exact replay of the same
+    ``void_identity_id`` is counted once and reported in
+    ``replayed_duplicate_count`` (idempotent replay, design step 4);
+    the same identity with different evidence, or a second identity
+    for the same position, is rejected fail-closed rather than
+    merged. An empty scope is rejected: prospective evidence for an
+    owner decision must enumerate what it covers. This grades and
+    settles nothing; positions remain pending (fail-closed) until an
+    owner-approved decision record and a separate activation change.
+    """
+    if isinstance(evaluations, (str, bytes)) or not evaluations:
+        raise RuntimeError(
+            "VOID_PROSPECTIVE_SUMMARY_EMPTY_SCOPE_FAIL_CLOSED"
+        )
+    unique: dict[str, VoidProspectiveEvaluationContract] = {}
+    identity_by_position: dict[str, str] = {}
+    replayed = 0
+    for evaluation in evaluations:
+        if not isinstance(
+            evaluation, VoidProspectiveEvaluationContract
+        ):
+            raise RuntimeError(
+                "VOID_PROSPECTIVE_SUMMARY_INVALID_EVALUATION_FAIL_CLOSED"
+            )
+        # Re-run construction checks so a record tampered with after
+        # construction cannot enter the summary.
+        evaluation = replace(evaluation)
+        existing = unique.get(evaluation.void_identity_id)
+        if existing is not None:
+            if existing != evaluation:
+                raise RuntimeError(
+                    "VOID_PROSPECTIVE_SUMMARY_CONFLICT_FAIL_CLOSED"
+                )
+            replayed += 1
+            continue
+        bound_identity = identity_by_position.get(
+            evaluation.prediction_row_id
+        )
+        if bound_identity is not None:
+            raise RuntimeError(
+                "VOID_PROSPECTIVE_SUMMARY_CONFLICT_FAIL_CLOSED"
+            )
+        unique[evaluation.void_identity_id] = evaluation
+        identity_by_position[evaluation.prediction_row_id] = (
+            evaluation.void_identity_id
+        )
+    total_stake = sum(
+        (item.stake_units for item in unique.values()), Decimal("0")
+    )
+    return VoidProspectiveEvaluationSummaryContract(
+        prediction_row_ids=tuple(sorted(identity_by_position)),
+        void_identity_ids=tuple(sorted(unique)),
+        would_be_void_count=len(unique),
+        replayed_duplicate_count=replayed,
+        total_stake_units=total_stake,
+        total_returned_stake_units=sum(
+            (item.returned_stake_units for item in unique.values()),
+            Decimal("0"),
+        ),
+        total_net_paper_units=sum(
+            (item.net_paper_units for item in unique.values()),
+            Decimal("0"),
+        ),
+        total_paper_cost_units=sum(
+            (item.paper_cost_units for item in unique.values()),
+            Decimal("0"),
+        ),
+        void_support=VOID_SUPPORT_NOT_SUPPORTED,
+        void_grading_enabled=False,
+        evaluation_mode=VOID_PROSPECTIVE_EVALUATION_MODE,
+        prospective_outcome=VOID_PROSPECTIVE_OUTCOME,
+        settlement_applied=False,
+        positions_remain_pending=True,
         requires_owner_approval=True,
     )
 

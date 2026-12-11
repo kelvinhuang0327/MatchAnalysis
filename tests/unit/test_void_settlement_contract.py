@@ -5,7 +5,8 @@ contract (explicit terminal non-played evidence), Phase 7 the
 grading/economics contract, Phase 8 the identity/idempotency
 contract, Phase 9 the disclosure contract, Phase 10 the
 not-approved activation decision-record template, and Phase 11 the
-prospective (shadow) evaluation contract; none is consumed by
+prospective (shadow) evaluation contract, and Phase 12 the
+prospective evaluation summary contract; none is consumed by
 any settlement path. These tests lock the fail-closed behavior so
 enabling VOID grading must change them deliberately, together with a
 decision record.
@@ -27,6 +28,7 @@ from match_analysis.application.use_cases.p44a_normalized_workflow_input import 
     P44A_VOID_GRADING_ECONOMICS_SCHEMA,
     P44A_VOID_IDENTITY_IDEMPOTENCY_SCHEMA,
     P44A_VOID_PROSPECTIVE_EVALUATION_SCHEMA,
+    P44A_VOID_PROSPECTIVE_EVALUATION_SUMMARY_SCHEMA,
     TERMINAL_NON_PLAYED_STATUS,
     VOID_CONFLICT_POLICY,
     VOID_DISCLOSURE_CHANGE_POLICY,
@@ -39,10 +41,12 @@ from match_analysis.application.use_cases.p44a_normalized_workflow_input import 
     VoidGradingEconomicsContract,
     VoidIdentityIdempotencyContract,
     VoidProspectiveEvaluationContract,
+    VoidProspectiveEvaluationSummaryContract,
     build_void_disclosure_contract,
     build_void_grading_economics_contract,
     build_void_identity_idempotency_contract,
     build_void_prospective_evaluation_contract,
+    build_void_prospective_evaluation_summary_contract,
     classify_void_identity_replay,
     parse_normalized_result_payload,
     parse_normalized_void_authority_payload,
@@ -539,6 +543,7 @@ class VoidSettlementContractTests(unittest.TestCase):
             "p44a.void_identity_idempotency_contract.v1",
             "p44a.void_disclosure_contract.v1",
             "p44a.void_prospective_evaluation_contract.v1",
+            "p44a.void_prospective_evaluation_summary_contract.v1",
         ):
             with self.subTest(required=required):
                 self.assertIn(required, text)
@@ -549,12 +554,19 @@ class VoidSettlementContractTests(unittest.TestCase):
 
     def _prospective_contract(
         self,
+        *,
+        prediction_row_id: str = "a" * 64,
+        provider_game_id: str = "fixture-game-1",
+        stake_units: str = "1",
     ) -> VoidProspectiveEvaluationContract:
         authority = parse_normalized_void_authority_payload(
-            _void_authority_payload()
+            _void_authority_payload(
+                prediction_row_id=prediction_row_id,
+                provider_game_id=provider_game_id,
+            )
         )
         economics = build_void_grading_economics_contract(
-            authority, stake_units="1"
+            authority, stake_units=stake_units
         )
         identity = build_void_identity_idempotency_contract(
             authority, economics
@@ -587,6 +599,7 @@ class VoidSettlementContractTests(unittest.TestCase):
         self.assertEqual(
             payload["schema_version"],
             P44A_VOID_PROSPECTIVE_EVALUATION_SCHEMA,
+    P44A_VOID_PROSPECTIVE_EVALUATION_SUMMARY_SCHEMA,
         )
         self.assertEqual(payload["settlement_applied"], False)
         self.assertEqual(payload["position_remains_pending"], True)
@@ -683,6 +696,148 @@ class VoidSettlementContractTests(unittest.TestCase):
                 identity,
                 disclosure=_void_authority_payload(),  # type: ignore[arg-type]
             )
+
+
+    def test_void_prospective_summary_aggregates_shadow_scope(
+        self,
+    ) -> None:
+        first = self._prospective_contract()
+        second = self._prospective_contract(
+            prediction_row_id="b" * 64,
+            provider_game_id="fixture-game-2",
+            stake_units="2.5",
+        )
+        # Exact replay of the first identity counts once (step 4).
+        summary = build_void_prospective_evaluation_summary_contract(
+            [second, first, first]
+        )
+        self.assertIsInstance(
+            summary, VoidProspectiveEvaluationSummaryContract
+        )
+        self.assertEqual(summary.would_be_void_count, 2)
+        self.assertEqual(summary.replayed_duplicate_count, 1)
+        self.assertEqual(
+            summary.prediction_row_ids, ("a" * 64, "b" * 64)
+        )
+        self.assertEqual(
+            summary.void_identity_ids,
+            tuple(
+                sorted(
+                    (first.void_identity_id, second.void_identity_id)
+                )
+            ),
+        )
+        self.assertEqual(summary.total_stake_units, Decimal("3.5"))
+        self.assertEqual(
+            summary.total_returned_stake_units, Decimal("3.5")
+        )
+        self.assertEqual(summary.total_net_paper_units, Decimal("0"))
+        self.assertEqual(summary.total_paper_cost_units, Decimal("0"))
+        # Shadow evidence only: nothing settled, positions pending,
+        # grading disabled, owner approval still required.
+        self.assertFalse(summary.settlement_applied)
+        self.assertTrue(summary.positions_remain_pending)
+        self.assertTrue(summary.requires_owner_approval)
+        self.assertFalse(summary.void_grading_enabled)
+        self.assertEqual(
+            summary.void_support, VOID_SUPPORT_NOT_SUPPORTED
+        )
+        self.assertFalse(hasattr(summary, "to_p40_outcome"))
+        payload = summary.to_payload()
+        self.assertEqual(
+            payload["schema_version"],
+            P44A_VOID_PROSPECTIVE_EVALUATION_SUMMARY_SCHEMA,
+        )
+        self.assertEqual(payload["settlement_applied"], False)
+        self.assertEqual(payload["positions_remain_pending"], True)
+        self.assertEqual(payload["total_stake_units"], "3.5")
+
+    def test_void_prospective_summary_rejects_bad_scope(self) -> None:
+        first = self._prospective_contract()
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "VOID_PROSPECTIVE_SUMMARY_EMPTY_SCOPE_FAIL_CLOSED",
+        ):
+            build_void_prospective_evaluation_summary_contract([])
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "VOID_PROSPECTIVE_SUMMARY_INVALID_EVALUATION_FAIL_CLOSED",
+        ):
+            build_void_prospective_evaluation_summary_contract(
+                [_void_authority_payload()]  # type: ignore[list-item]
+            )
+        # Same position under a second identity is a conflict, not
+        # a second void.
+        conflicting = self._prospective_contract(
+            provider_game_id="fixture-game-2"
+        )
+        with self.assertRaisesRegex(
+            RuntimeError, "VOID_PROSPECTIVE_SUMMARY_CONFLICT_FAIL_CLOSED"
+        ):
+            build_void_prospective_evaluation_summary_contract(
+                [first, conflicting]
+            )
+        # Same identity carrying different economics is a conflict,
+        # not an idempotent replay.
+        tampered = replace(
+            first,
+            stake_units=Decimal("2"),
+            returned_stake_units=Decimal("2"),
+        )
+        with self.assertRaisesRegex(
+            RuntimeError, "VOID_PROSPECTIVE_SUMMARY_CONFLICT_FAIL_CLOSED"
+        ):
+            build_void_prospective_evaluation_summary_contract(
+                [first, tampered]
+            )
+
+    def test_void_prospective_summary_rejects_settled_claims(
+        self,
+    ) -> None:
+        summary = build_void_prospective_evaluation_summary_contract(
+            [self._prospective_contract()]
+        )
+        for overrides, code in (
+            (
+                {"settlement_applied": True},
+                "VOID_PROSPECTIVE_SUMMARY_NOT_SETTLED_FAIL_CLOSED",
+            ),
+            (
+                {"positions_remain_pending": False},
+                "VOID_PROSPECTIVE_SUMMARY_NOT_SETTLED_FAIL_CLOSED",
+            ),
+            (
+                {"requires_owner_approval": False},
+                "VOID_PROSPECTIVE_SUMMARY_NOT_SETTLED_FAIL_CLOSED",
+            ),
+            (
+                {"void_grading_enabled": True},
+                "VOID_PROSPECTIVE_SUMMARY_DISCLOSURE_FAIL_CLOSED",
+            ),
+            (
+                {"void_support": "SUPPORTED"},
+                "VOID_PROSPECTIVE_SUMMARY_DISCLOSURE_FAIL_CLOSED",
+            ),
+            (
+                {"total_net_paper_units": Decimal("-1")},
+                "VOID_PROSPECTIVE_SUMMARY_ECONOMICS_FAIL_CLOSED",
+            ),
+            (
+                {"would_be_void_count": 2},
+                "VOID_PROSPECTIVE_SUMMARY_SCOPE_FAIL_CLOSED",
+            ),
+            (
+                {"void_identity_ids": ()},
+                "VOID_PROSPECTIVE_SUMMARY_SCOPE_FAIL_CLOSED",
+            ),
+            (
+                {"replayed_duplicate_count": -1},
+                "VOID_PROSPECTIVE_SUMMARY_SCOPE_FAIL_CLOSED",
+            ),
+        ):
+            with self.subTest(code=code, overrides=overrides):
+                with self.assertRaisesRegex(ValueError, code):
+                    replace(summary, **overrides)
 
 
 if __name__ == "__main__":

@@ -23,7 +23,13 @@ prospective (shadow) evaluation contract
 (`VoidProspectiveEvaluationContract` /
 `build_void_prospective_evaluation_contract`, schema
 `p44a.void_prospective_evaluation_contract.v1`) binding steps 1-5
-into pre-activation evidence; it settles nothing.
+into pre-activation evidence; it settles nothing. Phase 12 adds a
+prospective evaluation summary contract
+(`VoidProspectiveEvaluationSummaryContract` /
+`build_void_prospective_evaluation_summary_contract`, schema
+`p44a.void_prospective_evaluation_summary_contract.v1`) aggregating
+shadow evaluations over an enumerated scope for owner review; it
+settles nothing.
 
 ## Current state
 
@@ -74,6 +80,16 @@ into pre-activation evidence; it settles nothing.
   and owner approval is still required. Claiming a settlement was
   applied or approval is unnecessary fails closed. No settlement
   path consumes it, so it grades and settles nothing.
+- The prospective summary contract now aggregates shadow evaluations
+  over an explicitly enumerated scope (empty scope rejected): exact
+  replays of the same `void_identity_id` count once and are reported
+  as `replayed_duplicate_count`, the same identity with different
+  evidence or a second identity for the same position is rejected
+  fail-closed, and totals report the stake VOID grading would return
+  if activated at net/cost `0`. `settlement_applied` is false, every
+  position remains pending, grading stays disabled, and owner
+  approval is still required. No settlement path consumes it, so it
+  grades and settles nothing.
 - Paper positions only; nothing here submits or supports real bets.
 
 ## Design for future VOID support
@@ -112,7 +128,9 @@ identity/idempotent replay/conflict rejection and rejects tampered
 identities, mismatched economics, and overwrite policies, the
 prospective evaluation contract pins shadow-only/not-settled/
 pending/owner-approval-required and rejects mixed-position evidence
-and settled claims, the disclosure contract pins the not-supported
+and settled claims, the prospective summary contract pins
+enumerated-scope aggregation/idempotent-replay counting/conflict
+rejection and rejects empty scope and settled claims, the disclosure contract pins the not-supported
 `void_support` marker,
 disabled grading, and the change-only-with-grading policy, rejects
 claiming support or enabled grading, and keeps the marker in sync
