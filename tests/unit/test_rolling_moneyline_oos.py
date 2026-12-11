@@ -4,6 +4,11 @@ from pathlib import Path
 import unittest
 from unittest.mock import patch
 
+from tests.legacy_fit_runtime import (
+    LEGACY_FIT_RUNTIME_SKIP_REASON,
+    legacy_fit_runtime_available,
+)
+
 from match_analysis.application.use_cases import rolling_moneyline_oos
 from match_analysis.application.use_cases.rolling_moneyline_oos import (
     run_deterministic_rolling_moneyline_oos,
@@ -14,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 FIT_RUNTIME = "/usr/bin/python3"
 
 
+@unittest.skipUnless(legacy_fit_runtime_available(), LEGACY_FIT_RUNTIME_SKIP_REASON)
 class RollingMoneylineOOSTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:

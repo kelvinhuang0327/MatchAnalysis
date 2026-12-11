@@ -3,6 +3,11 @@
 from pathlib import Path
 import unittest
 
+from tests.legacy_fit_runtime import (
+    LEGACY_FIT_RUNTIME_SKIP_REASON,
+    legacy_fit_runtime_available,
+)
+
 from match_analysis.application.use_cases.offline_moneyline_retraining_baseline import (
     P36A_HOLDOUT_START_DATE,
     _load_training_authority,
@@ -13,6 +18,7 @@ from match_analysis.application.use_cases.offline_moneyline_retraining_baseline 
 ROOT = Path(__file__).resolve().parents[2]
 
 
+@unittest.skipUnless(legacy_fit_runtime_available(), LEGACY_FIT_RUNTIME_SKIP_REASON)
 class OfflineMoneylineRetrainingBaselineTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:

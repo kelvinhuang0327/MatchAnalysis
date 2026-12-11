@@ -44,6 +44,11 @@ python3 -m unittest discover -s tests -v
 python3 -m compileall -q src tests
 ```
 
+GitHub Actions runs the same two commands on Python 3.14 for every pull
+request (`.github/workflows/ci.yml`). Tests that need the pinned legacy fit
+runtime (`/usr/bin/python3` with numpy and scikit-learn) skip with a stated
+reason when that interpreter is not present, as on a clean CI runner.
+
 ## Moneyline paper decisions
 
 The V1 consumer reads one frozen P50C Moneyline run, then records both BET and
