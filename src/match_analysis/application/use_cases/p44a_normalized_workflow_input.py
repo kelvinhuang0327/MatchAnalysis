@@ -30,12 +30,14 @@ from .p40a_moneyline_paper_bet_pass import (
 
 P44A_PREGAME_INPUT_SCHEMA = "p44a.normalized_pregame_input.v1"
 P44A_RESULT_INPUT_SCHEMA = "p44a.normalized_result_input.v1"
-# VOID authority contract (docs/void-settlement-design.md, step 1 only):
-# an explicit terminal non-played status, distinct from provider statuses
-# such as Cancelled/Postponed/Suspended and from the FINAL result status.
-# Parsing this record does not grade or settle anything; VOID settlement
+# VOID authority/economics contracts (docs/void-settlement-design.md,
+# steps 1-3 only): an explicit terminal non-played status, distinct from
+# provider statuses such as Cancelled/Postponed/Suspended and from the
+# FINAL result status. Parsing authority evidence or building the
+# economics contract does not grade or settle anything; VOID settlement
 # remains unsupported and every settlement path still fails closed.
 P44A_VOID_AUTHORITY_INPUT_SCHEMA = "p44a.normalized_void_authority_input.v1"
+P44A_VOID_GRADING_ECONOMICS_SCHEMA = "p44a.void_grading_economics_contract.v1"
 TERMINAL_NON_PLAYED_STATUS = "TERMINAL_NON_PLAYED"
 VOID_TERMINAL_REASONS = frozenset({"CANCELLED_NO_RESCHEDULE"})
 P44A_REPORT_RELATIVE_PATH = Path("report/p44a_source_agnostic_prospective_input")
@@ -780,6 +782,134 @@ def parse_normalized_void_authority_payload(
     )
 
 
+def _void_decimal_text(value: Decimal) -> str:
+    normalized = format(value.normalize(), "f")
+    return "0" if normalized in ("-0", "") else normalized
+
+
+@dataclass(frozen=True, slots=True)
+class VoidGradingEconomicsContract:
+    """VOID grading economics (contract only, design step 3).
+
+    Pins what a future VOID grade must do economically: the paper stake
+    is returned in full, net paper units and paper cost are zero, the
+    position counts toward the ``void`` metric, and it is excluded from
+    both the settled non-void denominator and the ROI denominator. No
+    settlement path consumes this contract yet, so building one settles
+    nothing and positions on terminal non-played games remain pending.
+    Inconsistent economics fail closed at construction.
+    """
+
+    prediction_row_id: str
+    provider_namespace: str
+    provider_game_id: str
+    game_number: int
+    stake_units: Decimal
+    returned_stake_units: Decimal
+    net_paper_units: Decimal
+    paper_cost_units: Decimal
+    counts_toward_void_metric: bool
+    included_in_settled_non_void_denominator: bool
+    included_in_roi_denominator: bool
+
+    def __post_init__(self) -> None:
+        for field_name in (
+            "stake_units",
+            "returned_stake_units",
+            "net_paper_units",
+            "paper_cost_units",
+        ):
+            value = getattr(self, field_name)
+            if isinstance(value, bool):
+                raise ValueError(f"{field_name} must be a finite decimal")
+            object.__setattr__(
+                self, field_name, _decimal(value, field_name=field_name)
+            )
+        if self.stake_units <= 0:
+            raise ValueError(
+                "VOID_ECONOMICS_STAKE_NOT_POSITIVE_FAIL_CLOSED "
+                "stake_units must be positive"
+            )
+        if self.returned_stake_units != self.stake_units:
+            raise ValueError(
+                "VOID_ECONOMICS_STAKE_NOT_RETURNED_FAIL_CLOSED "
+                "returned_stake_units must equal stake_units"
+            )
+        if self.net_paper_units != 0 or self.paper_cost_units != 0:
+            raise ValueError(
+                "VOID_ECONOMICS_NONZERO_NET_OR_COST_FAIL_CLOSED "
+                "net_paper_units and paper_cost_units must be zero"
+            )
+        if (
+            self.counts_toward_void_metric is not True
+            or self.included_in_settled_non_void_denominator is not False
+            or self.included_in_roi_denominator is not False
+        ):
+            raise ValueError(
+                "VOID_ECONOMICS_DENOMINATOR_FAIL_CLOSED "
+                "VOID counts toward the void metric only and is excluded "
+                "from the settled non-void and ROI denominators"
+            )
+
+    def to_payload(self) -> dict[str, Any]:
+        return {
+            "schema_version": P44A_VOID_GRADING_ECONOMICS_SCHEMA,
+            "prediction_row_id": self.prediction_row_id,
+            "provider_namespace": self.provider_namespace,
+            "provider_game_id": self.provider_game_id,
+            "game_number": self.game_number,
+            "stake_units": _void_decimal_text(self.stake_units),
+            "returned_stake_units": _void_decimal_text(
+                self.returned_stake_units
+            ),
+            "net_paper_units": _void_decimal_text(self.net_paper_units),
+            "paper_cost_units": _void_decimal_text(self.paper_cost_units),
+            "counts_toward_void_metric": self.counts_toward_void_metric,
+            "included_in_settled_non_void_denominator": (
+                self.included_in_settled_non_void_denominator
+            ),
+            "included_in_roi_denominator": self.included_in_roi_denominator,
+        }
+
+
+def build_void_grading_economics_contract(
+    authority: NormalizedVoidAuthorityRecord,
+    *,
+    stake_units: Decimal | str,
+) -> VoidGradingEconomicsContract:
+    """Build the VOID economics contract from authority evidence only.
+
+    The authority record is re-validated here so a directly constructed
+    (unparsed) record cannot bypass the terminal/attestation/reason
+    checks. This grades and settles nothing: no settlement path consumes
+    the returned contract yet (fail-closed, positions remain pending).
+    """
+    if not isinstance(authority, NormalizedVoidAuthorityRecord):
+        raise RuntimeError("VOID_AUTHORITY_NOT_TERMINAL_FAIL_CLOSED")
+    if authority.status != TERMINAL_NON_PLAYED_STATUS:
+        raise RuntimeError("VOID_AUTHORITY_NOT_TERMINAL_FAIL_CLOSED")
+    if authority.will_not_be_played_or_completed is not True:
+        raise RuntimeError("VOID_AUTHORITY_ATTESTATION_REQUIRED_FAIL_CLOSED")
+    if authority.terminal_reason not in VOID_TERMINAL_REASONS:
+        raise RuntimeError("VOID_AUTHORITY_REASON_NOT_SUPPORTED_FAIL_CLOSED")
+    if isinstance(stake_units, bool):
+        raise ValueError("stake_units must be a finite decimal")
+    stake = _decimal(stake_units, field_name="stake_units")
+    return VoidGradingEconomicsContract(
+        prediction_row_id=authority.prediction_row_id,
+        provider_namespace=authority.provider_namespace,
+        provider_game_id=authority.provider_game_id,
+        game_number=authority.game_number,
+        stake_units=stake,
+        returned_stake_units=stake,
+        net_paper_units=Decimal("0"),
+        paper_cost_units=Decimal("0"),
+        counts_toward_void_metric=True,
+        included_in_settled_non_void_denominator=False,
+        included_in_roi_denominator=False,
+    )
+
+
 def load_normalized_result_input(path: str | Path) -> tuple[NormalizedResultRecord, ...]:
     """Load independent final-result observations from JSONL."""
 
@@ -839,8 +969,11 @@ __all__ = (
     "P44A_REPORT_RELATIVE_PATH",
     "P44A_RESULT_INPUT_SCHEMA",
     "P44A_VOID_AUTHORITY_INPUT_SCHEMA",
+    "P44A_VOID_GRADING_ECONOMICS_SCHEMA",
     "TERMINAL_NON_PLAYED_STATUS",
     "VOID_TERMINAL_REASONS",
+    "VoidGradingEconomicsContract",
+    "build_void_grading_economics_contract",
     "load_normalized_pregame_input",
     "load_normalized_result_input",
     "parse_normalized_pregame_payload",
