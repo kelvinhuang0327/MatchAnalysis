@@ -10,7 +10,9 @@ prospective evaluation summary contract, and Phase 13 the
 prospective scope-coverage contract, and Phase 14 the
 prospective evidence-manifest contract, Phase 15 its strict
 payload re-validation parser, Phase 16 manifest replay/conflict
-classification, and Phase 17 manifest registry; none is consumed by
+classification, Phase 17 manifest registry, Phase 18 its strict
+payload re-validation parser, and Phase 19 registry replay/conflict
+classification; none is consumed by
 any settlement path. These tests lock the fail-closed behavior so
 enabling VOID grading must change them deliberately, together with a
 decision record.
@@ -61,6 +63,7 @@ from match_analysis.application.use_cases.p44a_normalized_workflow_input import 
     build_void_prospective_evaluation_summary_contract,
     build_void_prospective_scope_coverage_contract,
     classify_void_identity_replay,
+    classify_void_prospective_evidence_manifest_registry_replay,
     classify_void_prospective_evidence_manifest_replay,
     parse_normalized_result_payload,
     parse_normalized_void_authority_payload,
@@ -1727,6 +1730,129 @@ class VoidSettlementContractTests(unittest.TestCase):
                         dict(payload, **overrides)
                     )
 
+
+    def test_void_manifest_registry_replay_is_idempotent(self) -> None:
+        registry = self._registry_contract()
+        # Rebuilt or re-read identical registry replays as a no-op.
+        self.assertEqual(
+            classify_void_prospective_evidence_manifest_registry_replay(
+                registry, self._registry_contract()
+            ),
+            "IDEMPOTENT_REPLAY",
+        )
+        parsed = (
+            parse_void_prospective_evidence_manifest_registry_payload(
+                registry.to_payload()
+            )
+        )
+        self.assertEqual(
+            classify_void_prospective_evidence_manifest_registry_replay(
+                registry, parsed
+            ),
+            "IDEMPOTENT_REPLAY",
+        )
+        # A fully disjoint registry is distinct evidence.
+        disjoint = (
+            build_void_prospective_evidence_manifest_registry_contract(
+                [
+                    self._manifest_for(
+                        [
+                            self._prospective_contract(
+                                prediction_row_id="d" * 64,
+                                provider_game_id="fixture-game-4",
+                            )
+                        ]
+                    )
+                ]
+            )
+        )
+        self.assertEqual(
+            classify_void_prospective_evidence_manifest_registry_replay(
+                registry, disjoint
+            ),
+            "DISTINCT_EVIDENCE",
+        )
+        # Classification settles nothing.
+        self.assertFalse(registry.settlement_applied)
+        self.assertTrue(registry.positions_remain_pending)
+        self.assertFalse(registry.void_grading_enabled)
+
+    def test_void_manifest_registry_conflicting_replay_rejected(
+        self,
+    ) -> None:
+        registry = self._registry_contract()
+        # Same manifests without the recorded replay: overlapping
+        # digests/scope with a different pinned payload, never a
+        # silent replacement of reviewed evidence.
+        without_replay = (
+            build_void_prospective_evidence_manifest_registry_contract(
+                [self._manifest_contract(), self._disjoint_manifest()]
+            )
+        )
+        # A subset registry overlaps the frozen one, both ways.
+        subset = (
+            build_void_prospective_evidence_manifest_registry_contract(
+                [self._manifest_contract()]
+            )
+        )
+        # Different evidence over shared positions also conflicts.
+        restated = (
+            build_void_prospective_evidence_manifest_registry_contract(
+                [
+                    self._manifest_for(
+                        [
+                            self._prospective_contract(stake_units="2"),
+                            self._prospective_contract(
+                                prediction_row_id="b" * 64,
+                                provider_game_id="fixture-game-2",
+                                stake_units="2.5",
+                            ),
+                        ]
+                    )
+                ]
+            )
+        )
+        for existing, incoming in (
+            (registry, without_replay),
+            (without_replay, registry),
+            (registry, subset),
+            (subset, registry),
+            (registry, restated),
+            (restated, registry),
+        ):
+            with self.subTest(
+                existing=existing.registry_digest[:8],
+                incoming=incoming.registry_digest[:8],
+            ):
+                with self.assertRaisesRegex(
+                    RuntimeError,
+                    "VOID_PROSPECTIVE_MANIFEST_REGISTRY_CONFLICT_FAIL_CLOSED",
+                ):
+                    classify_void_prospective_evidence_manifest_registry_replay(
+                        existing, incoming
+                    )
+
+    def test_void_manifest_registry_replay_revalidates(self) -> None:
+        registry = self._registry_contract()
+        for bad in (registry.to_payload(), self._manifest_contract()):
+            with self.subTest(bad=type(bad).__name__):
+                with self.assertRaisesRegex(
+                    RuntimeError,
+                    "VOID_PROSPECTIVE_MANIFEST_REGISTRY_REPLAY_INVALID_FAIL_CLOSED",
+                ):
+                    classify_void_prospective_evidence_manifest_registry_replay(
+                        registry, bad  # type: ignore[arg-type]
+                    )
+        # A tampered settled claim never classifies as a replay,
+        # even against itself.
+        object.__setattr__(registry, "settlement_applied", True)
+        with self.assertRaisesRegex(
+            ValueError,
+            "VOID_PROSPECTIVE_MANIFEST_REGISTRY_NOT_SETTLED_FAIL_CLOSED",
+        ):
+            classify_void_prospective_evidence_manifest_registry_replay(
+                registry, registry
+            )
 
 if __name__ == "__main__":
     unittest.main()
