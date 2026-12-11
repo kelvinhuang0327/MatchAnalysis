@@ -55,6 +55,9 @@ P44A_VOID_PROSPECTIVE_EVALUATION_SUMMARY_SCHEMA = (
 P44A_VOID_PROSPECTIVE_SCOPE_COVERAGE_SCHEMA = (
     "p44a.void_prospective_scope_coverage_contract.v1"
 )
+P44A_VOID_PROSPECTIVE_EVIDENCE_MANIFEST_SCHEMA = (
+    "p44a.void_prospective_evidence_manifest_contract.v1"
+)
 # Prospective evaluation is shadow-only evidence for a future owner
 # decision: it reports what VOID grading would do if activated, while
 # applying no settlement and leaving the position pending.
@@ -1803,6 +1806,288 @@ def build_void_prospective_scope_coverage_contract(
     )
 
 
+def _void_evidence_digest(
+    summary_payload: Mapping[str, Any],
+    coverage_payload: Mapping[str, Any],
+) -> str:
+    canonical = json.dumps(
+        {"summary": summary_payload, "coverage": coverage_payload},
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return sha256(canonical.encode("utf-8")).hexdigest()
+
+
+@dataclass(frozen=True, slots=True)
+class VoidProspectiveEvidenceManifestContract:
+    """Tamper-evident manifest of shadow VOID evidence (Phase 14).
+
+    Binds a prospective summary (totals, replay count) to its exact
+    scope-coverage proof (same positions, identities, and count) and
+    pins both payloads under one canonical ``evidence_digest``, so
+    owner-review evidence cannot swap totals or coverage after the
+    fact without the digest mismatching. It applies no settlement:
+    ``settlement_applied`` is false, every position remains pending,
+    ``void_grading_enabled`` is false, and owner approval is still
+    required. No settlement path consumes this contract, and it has
+    no settlement projection.
+    """
+
+    prediction_row_ids: tuple[str, ...]
+    void_identity_ids: tuple[str, ...]
+    would_be_void_count: int
+    replayed_duplicate_count: int
+    total_stake_units: Decimal
+    total_returned_stake_units: Decimal
+    total_net_paper_units: Decimal
+    total_paper_cost_units: Decimal
+    scope_complete: bool
+    summary_schema_version: str
+    coverage_schema_version: str
+    evidence_digest: str
+    void_support: str
+    void_grading_enabled: bool
+    evaluation_mode: str
+    prospective_outcome: str
+    settlement_applied: bool
+    positions_remain_pending: bool
+    requires_owner_approval: bool
+
+    def __post_init__(self) -> None:
+        for field_name in ("prediction_row_ids", "void_identity_ids"):
+            ids = getattr(self, field_name)
+            if (
+                not isinstance(ids, tuple)
+                or not ids
+                or tuple(sorted(set(ids))) != ids
+            ):
+                raise ValueError(
+                    "VOID_PROSPECTIVE_MANIFEST_SCOPE_FAIL_CLOSED "
+                    f"{field_name} must be a non-empty, sorted, "
+                    "duplicate-free tuple enumerating the scope"
+                )
+            for value in ids:
+                _sha(value, field_name=field_name)
+        if (
+            isinstance(self.would_be_void_count, bool)
+            or not isinstance(self.would_be_void_count, int)
+            or self.would_be_void_count != len(self.void_identity_ids)
+            or len(self.prediction_row_ids) != len(self.void_identity_ids)
+            or isinstance(self.replayed_duplicate_count, bool)
+            or not isinstance(self.replayed_duplicate_count, int)
+            or self.replayed_duplicate_count < 0
+            or self.scope_complete is not True
+        ):
+            raise ValueError(
+                "VOID_PROSPECTIVE_MANIFEST_SCOPE_FAIL_CLOSED "
+                "manifest counts must match the enumerated scope and "
+                "coverage must be exact"
+            )
+        for field_name in (
+            "total_stake_units",
+            "total_returned_stake_units",
+            "total_net_paper_units",
+            "total_paper_cost_units",
+        ):
+            value = getattr(self, field_name)
+            if isinstance(value, bool):
+                raise ValueError(f"{field_name} must be a finite decimal")
+            object.__setattr__(
+                self, field_name, _decimal(value, field_name=field_name)
+            )
+        if self.total_stake_units <= 0 or (
+            self.total_returned_stake_units != self.total_stake_units
+        ) or self.total_net_paper_units != 0 or (
+            self.total_paper_cost_units != 0
+        ):
+            raise ValueError(
+                "VOID_PROSPECTIVE_MANIFEST_ECONOMICS_FAIL_CLOSED "
+                "prospective VOID manifest must return the full "
+                "positive total stake at net/cost zero"
+            )
+        if (
+            self.summary_schema_version
+            != P44A_VOID_PROSPECTIVE_EVALUATION_SUMMARY_SCHEMA
+            or self.coverage_schema_version
+            != P44A_VOID_PROSPECTIVE_SCOPE_COVERAGE_SCHEMA
+        ):
+            raise ValueError(
+                "VOID_PROSPECTIVE_MANIFEST_SCHEMA_FAIL_CLOSED "
+                "manifest must bind the pinned summary and coverage "
+                "schema versions"
+            )
+        if (
+            self.void_support != VOID_SUPPORT_NOT_SUPPORTED
+            or self.void_grading_enabled is not False
+        ):
+            raise ValueError(
+                "VOID_PROSPECTIVE_MANIFEST_DISCLOSURE_FAIL_CLOSED "
+                "prospective manifest must disclose VOID grading as "
+                "not supported and not enabled"
+            )
+        if (
+            self.evaluation_mode != VOID_PROSPECTIVE_EVALUATION_MODE
+            or self.prospective_outcome != VOID_PROSPECTIVE_OUTCOME
+            or self.settlement_applied is not False
+            or self.positions_remain_pending is not True
+            or self.requires_owner_approval is not True
+        ):
+            raise ValueError(
+                "VOID_PROSPECTIVE_MANIFEST_NOT_SETTLED_FAIL_CLOSED "
+                "prospective manifest is shadow-only: it applies no "
+                "settlement, positions remain pending, and owner "
+                "approval is still required for activation"
+            )
+        _sha(self.evidence_digest, field_name="evidence_digest")
+        if self.evidence_digest != _void_evidence_digest(
+            self._summary_payload(), self._coverage_payload()
+        ):
+            raise ValueError(
+                "VOID_PROSPECTIVE_MANIFEST_DIGEST_FAIL_CLOSED "
+                "evidence_digest does not match the bound summary "
+                "and coverage payloads"
+            )
+
+    def _summary_payload(self) -> dict[str, Any]:
+        return {
+            "schema_version": self.summary_schema_version,
+            "prediction_row_ids": list(self.prediction_row_ids),
+            "void_identity_ids": list(self.void_identity_ids),
+            "would_be_void_count": self.would_be_void_count,
+            "replayed_duplicate_count": self.replayed_duplicate_count,
+            "total_stake_units": _void_decimal_text(
+                self.total_stake_units
+            ),
+            "total_returned_stake_units": _void_decimal_text(
+                self.total_returned_stake_units
+            ),
+            "total_net_paper_units": _void_decimal_text(
+                self.total_net_paper_units
+            ),
+            "total_paper_cost_units": _void_decimal_text(
+                self.total_paper_cost_units
+            ),
+            "void_support": self.void_support,
+            "void_grading_enabled": self.void_grading_enabled,
+            "evaluation_mode": self.evaluation_mode,
+            "prospective_outcome": self.prospective_outcome,
+            "settlement_applied": self.settlement_applied,
+            "positions_remain_pending": self.positions_remain_pending,
+            "requires_owner_approval": self.requires_owner_approval,
+        }
+
+    def _coverage_payload(self) -> dict[str, Any]:
+        return {
+            "schema_version": self.coverage_schema_version,
+            "prediction_row_ids": list(self.prediction_row_ids),
+            "void_identity_ids": list(self.void_identity_ids),
+            "would_be_void_count": self.would_be_void_count,
+            "missing_prediction_row_ids": [],
+            "unexpected_prediction_row_ids": [],
+            "scope_complete": self.scope_complete,
+            "void_support": self.void_support,
+            "void_grading_enabled": self.void_grading_enabled,
+            "evaluation_mode": self.evaluation_mode,
+            "prospective_outcome": self.prospective_outcome,
+            "settlement_applied": self.settlement_applied,
+            "positions_remain_pending": self.positions_remain_pending,
+            "requires_owner_approval": self.requires_owner_approval,
+        }
+
+    def to_payload(self) -> dict[str, Any]:
+        return {
+            "schema_version": (
+                P44A_VOID_PROSPECTIVE_EVIDENCE_MANIFEST_SCHEMA
+            ),
+            "prediction_row_ids": list(self.prediction_row_ids),
+            "void_identity_ids": list(self.void_identity_ids),
+            "would_be_void_count": self.would_be_void_count,
+            "replayed_duplicate_count": self.replayed_duplicate_count,
+            "total_stake_units": _void_decimal_text(
+                self.total_stake_units
+            ),
+            "total_returned_stake_units": _void_decimal_text(
+                self.total_returned_stake_units
+            ),
+            "total_net_paper_units": _void_decimal_text(
+                self.total_net_paper_units
+            ),
+            "total_paper_cost_units": _void_decimal_text(
+                self.total_paper_cost_units
+            ),
+            "scope_complete": self.scope_complete,
+            "summary_schema_version": self.summary_schema_version,
+            "coverage_schema_version": self.coverage_schema_version,
+            "evidence_digest": self.evidence_digest,
+            "void_support": self.void_support,
+            "void_grading_enabled": self.void_grading_enabled,
+            "evaluation_mode": self.evaluation_mode,
+            "prospective_outcome": self.prospective_outcome,
+            "settlement_applied": self.settlement_applied,
+            "positions_remain_pending": self.positions_remain_pending,
+            "requires_owner_approval": self.requires_owner_approval,
+        }
+
+
+def build_void_prospective_evidence_manifest_contract(
+    summary: VoidProspectiveEvaluationSummaryContract,
+    coverage: VoidProspectiveScopeCoverageContract,
+) -> VoidProspectiveEvidenceManifestContract:
+    """Bind shadow summary + exact coverage into one manifest.
+
+    Both inputs are re-validated and must describe the same scope
+    (positions, identities, count); a summary paired with coverage
+    proven for a different scope is rejected fail-closed rather
+    than presented as complete owner-review evidence. The manifest
+    grades and settles nothing; positions remain pending.
+    """
+    if not isinstance(summary, VoidProspectiveEvaluationSummaryContract):
+        raise RuntimeError(
+            "VOID_PROSPECTIVE_MANIFEST_INVALID_SUMMARY_FAIL_CLOSED"
+        )
+    if not isinstance(coverage, VoidProspectiveScopeCoverageContract):
+        raise RuntimeError(
+            "VOID_PROSPECTIVE_MANIFEST_INVALID_COVERAGE_FAIL_CLOSED"
+        )
+    summary = replace(summary)
+    coverage = replace(coverage)
+    if (
+        summary.prediction_row_ids != coverage.prediction_row_ids
+        or summary.void_identity_ids != coverage.void_identity_ids
+        or summary.would_be_void_count != coverage.would_be_void_count
+    ):
+        raise RuntimeError(
+            "VOID_PROSPECTIVE_MANIFEST_SCOPE_MISMATCH_FAIL_CLOSED"
+        )
+    return VoidProspectiveEvidenceManifestContract(
+        prediction_row_ids=summary.prediction_row_ids,
+        void_identity_ids=summary.void_identity_ids,
+        would_be_void_count=summary.would_be_void_count,
+        replayed_duplicate_count=summary.replayed_duplicate_count,
+        total_stake_units=summary.total_stake_units,
+        total_returned_stake_units=summary.total_returned_stake_units,
+        total_net_paper_units=summary.total_net_paper_units,
+        total_paper_cost_units=summary.total_paper_cost_units,
+        scope_complete=coverage.scope_complete,
+        summary_schema_version=(
+            P44A_VOID_PROSPECTIVE_EVALUATION_SUMMARY_SCHEMA
+        ),
+        coverage_schema_version=(
+            P44A_VOID_PROSPECTIVE_SCOPE_COVERAGE_SCHEMA
+        ),
+        evidence_digest=_void_evidence_digest(
+            summary.to_payload(), coverage.to_payload()
+        ),
+        void_support=VOID_SUPPORT_NOT_SUPPORTED,
+        void_grading_enabled=False,
+        evaluation_mode=VOID_PROSPECTIVE_EVALUATION_MODE,
+        prospective_outcome=VOID_PROSPECTIVE_OUTCOME,
+        settlement_applied=False,
+        positions_remain_pending=True,
+        requires_owner_approval=True,
+    )
+
+
 def load_normalized_result_input(path: str | Path) -> tuple[NormalizedResultRecord, ...]:
     """Load independent final-result observations from JSONL."""
 
@@ -1865,6 +2150,7 @@ __all__ = (
     "P44A_VOID_DISCLOSURE_SCHEMA",
     "P44A_VOID_GRADING_ECONOMICS_SCHEMA",
     "P44A_VOID_IDENTITY_IDEMPOTENCY_SCHEMA",
+    "P44A_VOID_PROSPECTIVE_EVIDENCE_MANIFEST_SCHEMA",
     "P44A_VOID_PROSPECTIVE_EVALUATION_SCHEMA",
     "P44A_VOID_PROSPECTIVE_EVALUATION_SUMMARY_SCHEMA",
     "P44A_VOID_PROSPECTIVE_SCOPE_COVERAGE_SCHEMA",
@@ -1880,12 +2166,14 @@ __all__ = (
     "VoidGradingEconomicsContract",
     "VoidIdentityIdempotencyContract",
     "VoidProspectiveEvaluationContract",
+    "VoidProspectiveEvidenceManifestContract",
     "VoidProspectiveEvaluationSummaryContract",
     "VoidProspectiveScopeCoverageContract",
     "build_void_disclosure_contract",
     "build_void_grading_economics_contract",
     "build_void_identity_idempotency_contract",
     "build_void_prospective_evaluation_contract",
+    "build_void_prospective_evidence_manifest_contract",
     "build_void_prospective_evaluation_summary_contract",
     "build_void_prospective_scope_coverage_contract",
     "classify_void_identity_replay",
