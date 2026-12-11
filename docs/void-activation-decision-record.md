@@ -51,6 +51,11 @@ before activation; an unchecked or `TBD` item blocks activation.
   `void_support` marker change only in the same change that ships VOID
   grading, with characterization tests updated deliberately — never
   silently and never ahead of the grading described.
+- [ ] Prospective evidence: shadow evaluations
+  (`p44a.void_prospective_evaluation_contract.v1`,
+  `PROSPECTIVE_SHADOW_ONLY_NOT_SETTLED`) over an enumerated scope are
+  attached for owner review; they applied no settlement and left
+  positions pending: TBD.
 - [ ] Wiring: the settlement path that will consume the contracts, its
   producer of VOID records, and its persistence/replay behavior are named
   here with test evidence: TBD.

@@ -32,19 +32,28 @@ from .p40a_moneyline_paper_bet_pass import (
 P44A_PREGAME_INPUT_SCHEMA = "p44a.normalized_pregame_input.v1"
 P44A_RESULT_INPUT_SCHEMA = "p44a.normalized_result_input.v1"
 # VOID authority/economics/identity/disclosure contracts
-# (docs/void-settlement-design.md, steps 1-5 only): an explicit terminal
-# non-played status, distinct from provider statuses such as
+# (docs/void-settlement-design.md, steps 1-5) plus a prospective
+# (shadow) evaluation contract: an explicit terminal non-played
+# status, distinct from provider statuses such as
 # Cancelled/Postponed/Suspended and from the FINAL result status.
 # Parsing authority evidence or building the economics/identity/
-# disclosure contracts does not grade or settle anything; VOID
-# settlement remains unsupported and every settlement path still
-# fails closed.
+# disclosure/prospective-evaluation contracts does not grade or
+# settle anything; VOID settlement remains unsupported and every
+# settlement path still fails closed.
 P44A_VOID_AUTHORITY_INPUT_SCHEMA = "p44a.normalized_void_authority_input.v1"
 P44A_VOID_GRADING_ECONOMICS_SCHEMA = "p44a.void_grading_economics_contract.v1"
 P44A_VOID_IDENTITY_IDEMPOTENCY_SCHEMA = (
     "p44a.void_identity_idempotency_contract.v1"
 )
 P44A_VOID_DISCLOSURE_SCHEMA = "p44a.void_disclosure_contract.v1"
+P44A_VOID_PROSPECTIVE_EVALUATION_SCHEMA = (
+    "p44a.void_prospective_evaluation_contract.v1"
+)
+# Prospective evaluation is shadow-only evidence for a future owner
+# decision: it reports what VOID grading would do if activated, while
+# applying no settlement and leaving the position pending.
+VOID_PROSPECTIVE_EVALUATION_MODE = "PROSPECTIVE_SHADOW_ONLY_NOT_SETTLED"
+VOID_PROSPECTIVE_OUTCOME = "WOULD_BE_VOID_IF_ACTIVATED"
 TERMINAL_NON_PLAYED_STATUS = "TERMINAL_NON_PLAYED"
 VOID_TERMINAL_REASONS = frozenset({"CANCELLED_NO_RESCHEDULE"})
 VOID_REPLAY_POLICY = "IDEMPOTENT_REPLAY_NO_OP"
@@ -1216,6 +1225,194 @@ def build_void_disclosure_contract() -> VoidDisclosureContract:
         void_grading_enabled=False,
         disclosure_change_policy=VOID_DISCLOSURE_CHANGE_POLICY,
         characterization_tests_must_change_with_disclosure=True,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class VoidProspectiveEvaluationContract:
+    """Prospective (shadow) VOID evaluation, contract only (Phase 11).
+
+    Binds steps 1-5 into one pre-activation evidence record: given
+    explicit terminal authority evidence, it reports the outcome VOID
+    grading *would* produce if an owner later approved activation
+    (stake returned, net/cost zero, void-metric only). It applies no
+    settlement: ``settlement_applied`` is false, the position remains
+    pending, ``void_grading_enabled`` is false, and owner approval is
+    still required. No settlement path consumes this contract, and it
+    has no settlement projection. Any claim that a settlement was
+    applied, grading is enabled, or approval is unnecessary fails
+    closed at construction.
+    """
+
+    prediction_row_id: str
+    provider_namespace: str
+    provider_game_id: str
+    game_number: int
+    void_identity_id: str
+    stake_units: Decimal
+    returned_stake_units: Decimal
+    net_paper_units: Decimal
+    paper_cost_units: Decimal
+    counts_toward_void_metric: bool
+    included_in_settled_non_void_denominator: bool
+    included_in_roi_denominator: bool
+    void_support: str
+    void_grading_enabled: bool
+    evaluation_mode: str
+    prospective_outcome: str
+    settlement_applied: bool
+    position_remains_pending: bool
+    requires_owner_approval: bool
+
+    def __post_init__(self) -> None:
+        _sha(self.prediction_row_id, field_name="prediction_row_id")
+        _sha(self.void_identity_id, field_name="void_identity_id")
+        _text(self.provider_namespace, field_name="provider_namespace")
+        _text(self.provider_game_id, field_name="provider_game_id")
+        _positive_int(self.game_number, field_name="game_number")
+        for field_name in (
+            "stake_units",
+            "returned_stake_units",
+            "net_paper_units",
+            "paper_cost_units",
+        ):
+            value = getattr(self, field_name)
+            if isinstance(value, bool):
+                raise ValueError(f"{field_name} must be a finite decimal")
+            object.__setattr__(
+                self, field_name, _decimal(value, field_name=field_name)
+            )
+        if self.stake_units <= 0 or (
+            self.returned_stake_units != self.stake_units
+        ):
+            raise ValueError(
+                "VOID_PROSPECTIVE_ECONOMICS_FAIL_CLOSED "
+                "prospective VOID must return the full positive stake"
+            )
+        if self.net_paper_units != 0 or self.paper_cost_units != 0:
+            raise ValueError(
+                "VOID_PROSPECTIVE_ECONOMICS_FAIL_CLOSED "
+                "prospective VOID net_paper_units and paper_cost_units "
+                "must be zero"
+            )
+        if (
+            self.counts_toward_void_metric is not True
+            or self.included_in_settled_non_void_denominator is not False
+            or self.included_in_roi_denominator is not False
+        ):
+            raise ValueError(
+                "VOID_PROSPECTIVE_DENOMINATOR_FAIL_CLOSED "
+                "prospective VOID counts toward the void metric only"
+            )
+        if (
+            self.void_support != VOID_SUPPORT_NOT_SUPPORTED
+            or self.void_grading_enabled is not False
+        ):
+            raise ValueError(
+                "VOID_PROSPECTIVE_DISCLOSURE_FAIL_CLOSED "
+                "prospective evaluation must disclose VOID grading as "
+                "not supported and not enabled"
+            )
+        if (
+            self.evaluation_mode != VOID_PROSPECTIVE_EVALUATION_MODE
+            or self.prospective_outcome != VOID_PROSPECTIVE_OUTCOME
+            or self.settlement_applied is not False
+            or self.position_remains_pending is not True
+            or self.requires_owner_approval is not True
+        ):
+            raise ValueError(
+                "VOID_PROSPECTIVE_NOT_SETTLED_FAIL_CLOSED "
+                "prospective evaluation is shadow-only: it applies no "
+                "settlement, the position remains pending, and owner "
+                "approval is still required for activation"
+            )
+
+    def to_payload(self) -> dict[str, Any]:
+        return {
+            "schema_version": P44A_VOID_PROSPECTIVE_EVALUATION_SCHEMA,
+            "prediction_row_id": self.prediction_row_id,
+            "provider_namespace": self.provider_namespace,
+            "provider_game_id": self.provider_game_id,
+            "game_number": self.game_number,
+            "void_identity_id": self.void_identity_id,
+            "stake_units": _void_decimal_text(self.stake_units),
+            "returned_stake_units": _void_decimal_text(
+                self.returned_stake_units
+            ),
+            "net_paper_units": _void_decimal_text(self.net_paper_units),
+            "paper_cost_units": _void_decimal_text(self.paper_cost_units),
+            "counts_toward_void_metric": self.counts_toward_void_metric,
+            "included_in_settled_non_void_denominator": (
+                self.included_in_settled_non_void_denominator
+            ),
+            "included_in_roi_denominator": self.included_in_roi_denominator,
+            "void_support": self.void_support,
+            "void_grading_enabled": self.void_grading_enabled,
+            "evaluation_mode": self.evaluation_mode,
+            "prospective_outcome": self.prospective_outcome,
+            "settlement_applied": self.settlement_applied,
+            "position_remains_pending": self.position_remains_pending,
+            "requires_owner_approval": self.requires_owner_approval,
+        }
+
+
+def build_void_prospective_evaluation_contract(
+    authority: NormalizedVoidAuthorityRecord,
+    economics: VoidGradingEconomicsContract,
+    identity: VoidIdentityIdempotencyContract,
+    disclosure: VoidDisclosureContract | None = None,
+) -> VoidProspectiveEvaluationContract:
+    """Build shadow VOID evaluation evidence from steps 1-5 contracts.
+
+    Every input is re-validated and bound to the same position and
+    provider game, so prospective evidence can never mix authority,
+    economics, or identity from different positions. This grades and
+    settles nothing: the position remains pending (fail-closed) until
+    an owner-approved decision record and a separate activation change.
+    """
+    _revalidate_void_authority(authority)
+    bound = (authority.prediction_row_id, authority.provider_namespace,
+             authority.provider_game_id, authority.game_number)
+    if not isinstance(economics, VoidGradingEconomicsContract) or (
+        economics.prediction_row_id, economics.provider_namespace,
+        economics.provider_game_id, economics.game_number,
+    ) != bound:
+        raise RuntimeError("VOID_PROSPECTIVE_ECONOMICS_MISMATCH_FAIL_CLOSED")
+    if not isinstance(identity, VoidIdentityIdempotencyContract) or (
+        identity.prediction_row_id, identity.provider_namespace,
+        identity.provider_game_id, identity.game_number,
+    ) != bound or (
+        identity.game_type != authority.game_type
+        or identity.terminal_reason != authority.terminal_reason
+        or identity.authority_status != authority.status
+    ):
+        raise RuntimeError("VOID_PROSPECTIVE_IDENTITY_MISMATCH_FAIL_CLOSED")
+    if disclosure is None:
+        disclosure = build_void_disclosure_contract()
+    if not isinstance(disclosure, VoidDisclosureContract):
+        raise RuntimeError("VOID_PROSPECTIVE_DISCLOSURE_FAIL_CLOSED")
+    return VoidProspectiveEvaluationContract(
+        prediction_row_id=authority.prediction_row_id,
+        provider_namespace=authority.provider_namespace,
+        provider_game_id=authority.provider_game_id,
+        game_number=authority.game_number,
+        void_identity_id=identity.void_identity_id,
+        stake_units=economics.stake_units,
+        returned_stake_units=economics.returned_stake_units,
+        net_paper_units=economics.net_paper_units,
+        paper_cost_units=economics.paper_cost_units,
+        counts_toward_void_metric=economics.counts_toward_void_metric,
+        included_in_settled_non_void_denominator=(
+            economics.included_in_settled_non_void_denominator
+        ),
+        included_in_roi_denominator=economics.included_in_roi_denominator,
+        void_support=disclosure.void_support,
+        void_grading_enabled=disclosure.void_grading_enabled,
+        evaluation_mode=VOID_PROSPECTIVE_EVALUATION_MODE,
+        prospective_outcome=VOID_PROSPECTIVE_OUTCOME,
+        settlement_applied=False,
+        position_remains_pending=True,
+        requires_owner_approval=True,
     )
 
 
