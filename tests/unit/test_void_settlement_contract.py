@@ -1,10 +1,11 @@
 """Contract tests pinning VOID preconditions (design: docs/void-settlement-design.md).
 
 VOID settlement grading is not implemented. Phase 6 added the authority
-contract (explicit terminal non-played evidence) and Phase 7 adds only
-the grading/economics contract; neither is consumed by any settlement
-path. These tests lock the fail-closed behavior so enabling VOID grading
-must change them deliberately, together with a decision record.
+contract (explicit terminal non-played evidence), Phase 7 the
+grading/economics contract, and Phase 8 the identity/idempotency
+contract; none is consumed by any settlement path. These tests lock
+the fail-closed behavior so enabling VOID grading must change them
+deliberately, together with a decision record.
 """
 
 from __future__ import annotations
@@ -20,10 +21,16 @@ from match_analysis.application.use_cases.moneyline_paper_decision import (
 from match_analysis.application.use_cases.p44a_normalized_workflow_input import (
     P44A_VOID_AUTHORITY_INPUT_SCHEMA,
     P44A_VOID_GRADING_ECONOMICS_SCHEMA,
+    P44A_VOID_IDENTITY_IDEMPOTENCY_SCHEMA,
     TERMINAL_NON_PLAYED_STATUS,
+    VOID_CONFLICT_POLICY,
+    VOID_REPLAY_POLICY,
     NormalizedResultRecord,
     VoidGradingEconomicsContract,
+    VoidIdentityIdempotencyContract,
     build_void_grading_economics_contract,
+    build_void_identity_idempotency_contract,
+    classify_void_identity_replay,
     parse_normalized_result_payload,
     parse_normalized_void_authority_payload,
 )
@@ -258,6 +265,153 @@ class VoidSettlementContractTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, code):
                     replace(contract, **overrides)
         self.assertIsInstance(contract, VoidGradingEconomicsContract)
+
+    def _identity_contract(
+        self, **overrides: object
+    ) -> VoidIdentityIdempotencyContract:
+        authority = parse_normalized_void_authority_payload(
+            _void_authority_payload(**overrides)
+        )
+        economics = build_void_grading_economics_contract(
+            authority, stake_units="1"
+        )
+        return build_void_identity_idempotency_contract(authority, economics)
+
+    def test_void_identity_contract_pins_step4_identity(self) -> None:
+        contract = self._identity_contract()
+        self.assertEqual(contract.settlement_status, "VOID")
+        self.assertEqual(contract.authority_status, TERMINAL_NON_PLAYED_STATUS)
+        self.assertEqual(contract.replay_policy, VOID_REPLAY_POLICY)
+        self.assertEqual(contract.conflict_policy, VOID_CONFLICT_POLICY)
+        self.assertFalse(contract.overwrites_frozen_record)
+        self.assertEqual(len(contract.void_identity_id), 64)
+        # No settlement projection; building identity settles nothing.
+        self.assertFalse(hasattr(contract, "to_p40_outcome"))
+        payload = contract.to_payload()
+        self.assertEqual(
+            payload["schema_version"], P44A_VOID_IDENTITY_IDEMPOTENCY_SCHEMA
+        )
+        self.assertEqual(payload["prediction_row_id"], "a" * 64)
+        self.assertEqual(payload["provider_game_id"], "fixture-game-1")
+
+    def test_void_identity_replay_is_idempotent(self) -> None:
+        first = self._identity_contract()
+        # Same terminal fact re-observed later/from another source is
+        # the same identity, not a new one.
+        replay = self._identity_contract(
+            authority_observed_at_utc="2026-08-03T00:30:00Z",
+            source_identity="FIXTURE_OFFICIAL_RESULT_REPLAY",
+        )
+        self.assertEqual(first.void_identity_id, replay.void_identity_id)
+        self.assertEqual(
+            classify_void_identity_replay(first, replay), "IDEMPOTENT_REPLAY"
+        )
+        distinct = self._identity_contract(
+            prediction_row_id="b" * 64, provider_game_id="fixture-game-2"
+        )
+        self.assertNotEqual(first.void_identity_id, distinct.void_identity_id)
+        self.assertEqual(
+            classify_void_identity_replay(first, distinct), "DISTINCT_IDENTITY"
+        )
+
+    def test_void_identity_conflicting_final_rejected_both_ways(self) -> None:
+        contract = self._identity_contract()
+        final = NormalizedResultRecord(
+            prediction_row_id="a" * 64,
+            provider_namespace="MLB_STATS_API",
+            provider_game_id="fixture-game-1",
+            game_number=1,
+            status="FINAL",
+            home_score=3,
+            away_score=2,
+            result_observed_at_utc="2026-08-02T00:30:00Z",
+            source_identity="FIXTURE_OFFICIAL_RESULT",
+            game_type="R",
+        )
+        # Later FINAL after VOID, and VOID after FINAL, both fail closed
+        # instead of overwriting the frozen record.
+        for existing, incoming in ((contract, final), (final, contract)):
+            with self.assertRaisesRegex(
+                RuntimeError, "VOID_IDENTITY_CONFLICTING_FINAL_FAIL_CLOSED"
+            ):
+                classify_void_identity_replay(existing, incoming)
+        unrelated_final = replace(
+            final, prediction_row_id="c" * 64, provider_game_id="other-game"
+        )
+        self.assertEqual(
+            classify_void_identity_replay(contract, unrelated_final),
+            "DISTINCT_IDENTITY",
+        )
+
+    def test_void_identity_different_identity_same_position_rejected(
+        self,
+    ) -> None:
+        first = self._identity_contract()
+        # Same position but a different provider game is a conflict,
+        # not a replay and not a silent overwrite.
+        conflicting = self._identity_contract(provider_game_id="fixture-game-9")
+        with self.assertRaisesRegex(
+            RuntimeError, "VOID_IDENTITY_CONFLICT_FAIL_CLOSED"
+        ):
+            classify_void_identity_replay(first, conflicting)
+        with self.assertRaisesRegex(
+            RuntimeError, "VOID_IDENTITY_RECORD_TYPE_FAIL_CLOSED"
+        ):
+            classify_void_identity_replay(first, _void_authority_payload())  # type: ignore[arg-type]
+
+    def test_void_identity_revalidates_authority_and_economics(self) -> None:
+        authority = parse_normalized_void_authority_payload(
+            _void_authority_payload()
+        )
+        economics = build_void_grading_economics_contract(
+            authority, stake_units="1"
+        )
+        with self.assertRaisesRegex(
+            RuntimeError, "VOID_AUTHORITY_NOT_TERMINAL_FAIL_CLOSED"
+        ):
+            build_void_identity_idempotency_contract(
+                replace(authority, status="Cancelled"), economics
+            )
+        # Economics pinned for another position cannot mint this identity.
+        other_authority = parse_normalized_void_authority_payload(
+            _void_authority_payload(prediction_row_id="b" * 64)
+        )
+        other_economics = build_void_grading_economics_contract(
+            other_authority, stake_units="1"
+        )
+        with self.assertRaisesRegex(
+            RuntimeError, "VOID_IDENTITY_ECONOMICS_MISMATCH_FAIL_CLOSED"
+        ):
+            build_void_identity_idempotency_contract(authority, other_economics)
+
+    def test_void_identity_rejects_tampered_contract(self) -> None:
+        contract = self._identity_contract()
+        for overrides, code in (
+            (
+                {"void_identity_id": "0" * 64},
+                "VOID_IDENTITY_MISMATCH_FAIL_CLOSED",
+            ),
+            (
+                {"provider_game_id": "fixture-game-9"},
+                "VOID_IDENTITY_MISMATCH_FAIL_CLOSED",
+            ),
+            ({"settlement_status": "WIN"}, "VOID_IDENTITY_STATUS_FAIL_CLOSED"),
+            (
+                {"authority_status": "FINAL"},
+                "VOID_IDENTITY_NOT_TERMINAL_FAIL_CLOSED",
+            ),
+            (
+                {"replay_policy": "RESETTLE"},
+                "VOID_IDENTITY_POLICY_FAIL_CLOSED",
+            ),
+            (
+                {"overwrites_frozen_record": True},
+                "VOID_IDENTITY_POLICY_FAIL_CLOSED",
+            ),
+        ):
+            with self.subTest(code=code):
+                with self.assertRaisesRegex(ValueError, code):
+                    replace(contract, **overrides)
 
     def test_void_support_disclosure_marker_present(self) -> None:
         source = (

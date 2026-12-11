@@ -5,7 +5,11 @@ Status: Phase 6 implemented steps 1–2 below as a contract only
 in `p44a_normalized_workflow_input.py`); Phase 7 adds step 3 as a
 contract only (`VoidGradingEconomicsContract` /
 `build_void_grading_economics_contract`, schema
-`p44a.void_grading_economics_contract.v1`). Neither contract is consumed
+`p44a.void_grading_economics_contract.v1`); Phase 8 adds step 4 as a
+contract only (`VoidIdentityIdempotencyContract` /
+`build_void_identity_idempotency_contract` /
+`classify_void_identity_replay`, schema
+`p44a.void_identity_idempotency_contract.v1`). No contract is consumed
 by any settlement path. This changes no settlement semantics; the
 current behavior in `docs/settlement-contract.md` remains authoritative
 until a decision record supersedes it.
@@ -31,6 +35,16 @@ until a decision record supersedes it.
   excluded from the settled non-void and ROI denominators. Inconsistent
   economics fail closed at construction. No settlement path consumes
   this contract yet, so it grades and settles nothing.
+- The identity/idempotency contract now pins step 4 against authority
+  evidence plus the economics contract (both re-validated/bound at
+  build time): `void_identity_id` deterministically binds position
+  (`prediction_row_id`) + provider game identity + terminal/VOID
+  statuses, excluding observation time/source so re-observing the same
+  terminal fact replays idempotently; a different identity for the
+  same position/game, a later FINAL after VOID, or a VOID after FINAL
+  is rejected fail-closed rather than overwriting the frozen record.
+  No settlement path consumes this contract yet, so it grades and
+  settles nothing.
 - Paper positions only; nothing here submits or supports real bets.
 
 ## Design for future VOID support
@@ -62,7 +76,10 @@ explicit terminal authority evidence parses (provider statuses, missing
 attestation, unsupported reasons, and score fields are rejected), the
 economics contract pins stake-return/net-zero/cost-zero/denominator
 rules and rejects invalid stakes, tampered authority records, and
-inconsistent economics, the `void_support` disclosure marker is present,
-and no code path produces a VOID settlement today. Implementing VOID
-grading (steps 4–5, wiring the contracts into settlement) must update
-those tests and this document together with a decision record.
+inconsistent economics, the identity contract pins deterministic
+identity/idempotent replay/conflict rejection and rejects tampered
+identities, mismatched economics, and overwrite policies, the
+`void_support` disclosure marker is present, and no code path produces
+a VOID settlement today. Implementing VOID grading (step 5, wiring the
+contracts into settlement) must update those tests and this document
+together with a decision record.

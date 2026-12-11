@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from decimal import Decimal
+from hashlib import sha256
 import json
 from pathlib import Path
 from typing import Any, Mapping, Sequence
@@ -30,16 +31,22 @@ from .p40a_moneyline_paper_bet_pass import (
 
 P44A_PREGAME_INPUT_SCHEMA = "p44a.normalized_pregame_input.v1"
 P44A_RESULT_INPUT_SCHEMA = "p44a.normalized_result_input.v1"
-# VOID authority/economics contracts (docs/void-settlement-design.md,
-# steps 1-3 only): an explicit terminal non-played status, distinct from
-# provider statuses such as Cancelled/Postponed/Suspended and from the
-# FINAL result status. Parsing authority evidence or building the
-# economics contract does not grade or settle anything; VOID settlement
-# remains unsupported and every settlement path still fails closed.
+# VOID authority/economics/identity contracts
+# (docs/void-settlement-design.md, steps 1-4 only): an explicit terminal
+# non-played status, distinct from provider statuses such as
+# Cancelled/Postponed/Suspended and from the FINAL result status.
+# Parsing authority evidence or building the economics/identity
+# contracts does not grade or settle anything; VOID settlement remains
+# unsupported and every settlement path still fails closed.
 P44A_VOID_AUTHORITY_INPUT_SCHEMA = "p44a.normalized_void_authority_input.v1"
 P44A_VOID_GRADING_ECONOMICS_SCHEMA = "p44a.void_grading_economics_contract.v1"
+P44A_VOID_IDENTITY_IDEMPOTENCY_SCHEMA = (
+    "p44a.void_identity_idempotency_contract.v1"
+)
 TERMINAL_NON_PLAYED_STATUS = "TERMINAL_NON_PLAYED"
 VOID_TERMINAL_REASONS = frozenset({"CANCELLED_NO_RESCHEDULE"})
+VOID_REPLAY_POLICY = "IDEMPOTENT_REPLAY_NO_OP"
+VOID_CONFLICT_POLICY = "REJECT_CONFLICT_FAIL_CLOSED"
 P44A_REPORT_RELATIVE_PATH = Path("report/p44a_source_agnostic_prospective_input")
 
 FORBIDDEN_PREGAME_FIELD_NAMES = frozenset(
@@ -872,6 +879,21 @@ class VoidGradingEconomicsContract:
         }
 
 
+def _revalidate_void_authority(
+    authority: NormalizedVoidAuthorityRecord,
+) -> NormalizedVoidAuthorityRecord:
+    """Re-check authority evidence so unparsed records cannot bypass it."""
+    if not isinstance(authority, NormalizedVoidAuthorityRecord):
+        raise RuntimeError("VOID_AUTHORITY_NOT_TERMINAL_FAIL_CLOSED")
+    if authority.status != TERMINAL_NON_PLAYED_STATUS:
+        raise RuntimeError("VOID_AUTHORITY_NOT_TERMINAL_FAIL_CLOSED")
+    if authority.will_not_be_played_or_completed is not True:
+        raise RuntimeError("VOID_AUTHORITY_ATTESTATION_REQUIRED_FAIL_CLOSED")
+    if authority.terminal_reason not in VOID_TERMINAL_REASONS:
+        raise RuntimeError("VOID_AUTHORITY_REASON_NOT_SUPPORTED_FAIL_CLOSED")
+    return authority
+
+
 def build_void_grading_economics_contract(
     authority: NormalizedVoidAuthorityRecord,
     *,
@@ -884,14 +906,7 @@ def build_void_grading_economics_contract(
     checks. This grades and settles nothing: no settlement path consumes
     the returned contract yet (fail-closed, positions remain pending).
     """
-    if not isinstance(authority, NormalizedVoidAuthorityRecord):
-        raise RuntimeError("VOID_AUTHORITY_NOT_TERMINAL_FAIL_CLOSED")
-    if authority.status != TERMINAL_NON_PLAYED_STATUS:
-        raise RuntimeError("VOID_AUTHORITY_NOT_TERMINAL_FAIL_CLOSED")
-    if authority.will_not_be_played_or_completed is not True:
-        raise RuntimeError("VOID_AUTHORITY_ATTESTATION_REQUIRED_FAIL_CLOSED")
-    if authority.terminal_reason not in VOID_TERMINAL_REASONS:
-        raise RuntimeError("VOID_AUTHORITY_REASON_NOT_SUPPORTED_FAIL_CLOSED")
+    _revalidate_void_authority(authority)
     if isinstance(stake_units, bool):
         raise ValueError("stake_units must be a finite decimal")
     stake = _decimal(stake_units, field_name="stake_units")
@@ -908,6 +923,220 @@ def build_void_grading_economics_contract(
         included_in_settled_non_void_denominator=False,
         included_in_roi_denominator=False,
     )
+
+
+def _void_identity_id(
+    *,
+    prediction_row_id: str,
+    provider_namespace: str,
+    provider_game_id: str,
+    game_number: int,
+    game_type: str,
+    terminal_reason: str,
+    authority_status: str,
+    settlement_status: str,
+) -> str:
+    """Deterministic VOID identity, mirroring the WIN/LOSS discipline.
+
+    Like the WIN/LOSS settlement identity (position + provider game
+    identity + status), the identity binds the position
+    (``prediction_row_id``) to the provider game identity and the
+    terminal/VOID statuses. Observation time and source identity are
+    deliberately excluded so replaying the same terminal fact observed
+    again is idempotent rather than a new identity.
+    """
+    canonical = (
+        json.dumps(
+            {
+                "prediction_row_id": prediction_row_id,
+                "provider_namespace": provider_namespace,
+                "provider_game_id": provider_game_id,
+                "game_number": game_number,
+                "game_type": game_type,
+                "terminal_reason": terminal_reason,
+                "authority_status": authority_status,
+                "settlement_status": settlement_status,
+            },
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        + "\n"
+    ).encode("utf-8")
+    return sha256(canonical).hexdigest()
+
+
+@dataclass(frozen=True, slots=True)
+class VoidIdentityIdempotencyContract:
+    """VOID identity/idempotency rules (contract only, design step 4).
+
+    Pins what a future VOID grade must do about identity: the same
+    position + provider game identity + terminal status always yields
+    the same ``void_identity_id``, replaying it is an idempotent no-op,
+    and a conflicting record (a later FINAL, a VOID after FINAL, or a
+    different identity for the same position/game) is rejected rather
+    than overwriting the frozen record. No settlement path consumes
+    this contract yet, so building one settles nothing and positions on
+    terminal non-played games remain pending. Inconsistent identity or
+    policies fail closed at construction.
+    """
+
+    prediction_row_id: str
+    provider_namespace: str
+    provider_game_id: str
+    game_number: int
+    game_type: str
+    terminal_reason: str
+    authority_status: str
+    settlement_status: str
+    void_identity_id: str
+    replay_policy: str
+    conflict_policy: str
+    overwrites_frozen_record: bool
+
+    def __post_init__(self) -> None:
+        _sha(self.prediction_row_id, field_name="prediction_row_id")
+        _text(self.provider_namespace, field_name="provider_namespace")
+        _text(self.provider_game_id, field_name="provider_game_id")
+        _positive_int(self.game_number, field_name="game_number")
+        _text(self.game_type, field_name="game_type")
+        if self.authority_status != TERMINAL_NON_PLAYED_STATUS:
+            raise ValueError("VOID_IDENTITY_NOT_TERMINAL_FAIL_CLOSED")
+        if self.terminal_reason not in VOID_TERMINAL_REASONS:
+            raise ValueError("VOID_IDENTITY_REASON_NOT_SUPPORTED_FAIL_CLOSED")
+        if self.settlement_status != "VOID":
+            raise ValueError("VOID_IDENTITY_STATUS_FAIL_CLOSED")
+        if (
+            self.replay_policy != VOID_REPLAY_POLICY
+            or self.conflict_policy != VOID_CONFLICT_POLICY
+            or self.overwrites_frozen_record is not False
+        ):
+            raise ValueError(
+                "VOID_IDENTITY_POLICY_FAIL_CLOSED "
+                "replay must be an idempotent no-op and conflicts must "
+                "be rejected without overwriting the frozen record"
+            )
+        expected = _void_identity_id(
+            prediction_row_id=self.prediction_row_id,
+            provider_namespace=self.provider_namespace,
+            provider_game_id=self.provider_game_id,
+            game_number=self.game_number,
+            game_type=self.game_type,
+            terminal_reason=self.terminal_reason,
+            authority_status=self.authority_status,
+            settlement_status=self.settlement_status,
+        )
+        if self.void_identity_id != expected:
+            raise ValueError(
+                "VOID_IDENTITY_MISMATCH_FAIL_CLOSED "
+                "void_identity_id does not match its identity fields"
+            )
+
+    def to_payload(self) -> dict[str, Any]:
+        return {
+            "schema_version": P44A_VOID_IDENTITY_IDEMPOTENCY_SCHEMA,
+            "prediction_row_id": self.prediction_row_id,
+            "provider_namespace": self.provider_namespace,
+            "provider_game_id": self.provider_game_id,
+            "game_number": self.game_number,
+            "game_type": self.game_type,
+            "terminal_reason": self.terminal_reason,
+            "authority_status": self.authority_status,
+            "settlement_status": self.settlement_status,
+            "void_identity_id": self.void_identity_id,
+            "replay_policy": self.replay_policy,
+            "conflict_policy": self.conflict_policy,
+            "overwrites_frozen_record": self.overwrites_frozen_record,
+        }
+
+
+def build_void_identity_idempotency_contract(
+    authority: NormalizedVoidAuthorityRecord,
+    economics: VoidGradingEconomicsContract,
+) -> VoidIdentityIdempotencyContract:
+    """Build the VOID identity contract from authority + economics.
+
+    Both inputs are re-validated/bound here: the authority record must
+    still be explicit terminal evidence, and the economics contract
+    must name the same position and provider game, so an identity can
+    never be minted for a different position than the pinned economics.
+    This grades and settles nothing (fail-closed, positions pending).
+    """
+    _revalidate_void_authority(authority)
+    if not isinstance(economics, VoidGradingEconomicsContract) or (
+        economics.prediction_row_id != authority.prediction_row_id
+        or economics.provider_namespace != authority.provider_namespace
+        or economics.provider_game_id != authority.provider_game_id
+        or economics.game_number != authority.game_number
+    ):
+        raise RuntimeError("VOID_IDENTITY_ECONOMICS_MISMATCH_FAIL_CLOSED")
+    return VoidIdentityIdempotencyContract(
+        prediction_row_id=authority.prediction_row_id,
+        provider_namespace=authority.provider_namespace,
+        provider_game_id=authority.provider_game_id,
+        game_number=authority.game_number,
+        game_type=authority.game_type,
+        terminal_reason=authority.terminal_reason,
+        authority_status=authority.status,
+        settlement_status="VOID",
+        void_identity_id=_void_identity_id(
+            prediction_row_id=authority.prediction_row_id,
+            provider_namespace=authority.provider_namespace,
+            provider_game_id=authority.provider_game_id,
+            game_number=authority.game_number,
+            game_type=authority.game_type,
+            terminal_reason=authority.terminal_reason,
+            authority_status=authority.status,
+            settlement_status="VOID",
+        ),
+        replay_policy=VOID_REPLAY_POLICY,
+        conflict_policy=VOID_CONFLICT_POLICY,
+        overwrites_frozen_record=False,
+    )
+
+
+def _same_position_or_game(
+    left: VoidIdentityIdempotencyContract | NormalizedResultRecord,
+    right: VoidIdentityIdempotencyContract | NormalizedResultRecord,
+) -> bool:
+    if left.prediction_row_id == right.prediction_row_id:
+        return True
+    return (
+        left.provider_namespace == right.provider_namespace
+        and left.provider_game_id == right.provider_game_id
+        and left.game_number == right.game_number
+        and left.game_type == right.game_type
+    )
+
+
+def classify_void_identity_replay(
+    existing: VoidIdentityIdempotencyContract | NormalizedResultRecord,
+    incoming: VoidIdentityIdempotencyContract | NormalizedResultRecord,
+) -> str:
+    """Classify a replay against a frozen VOID/FINAL identity.
+
+    Returns ``IDEMPOTENT_REPLAY`` for the identical VOID identity and
+    ``DISTINCT_IDENTITY`` for an unrelated position/game. A different
+    VOID identity for the same position/game, a FINAL after VOID, or a
+    VOID after FINAL raises instead of overwriting the frozen record.
+    Contract only: this settles nothing.
+    """
+    for record in (existing, incoming):
+        if not isinstance(
+            record, (VoidIdentityIdempotencyContract, NormalizedResultRecord)
+        ):
+            raise RuntimeError("VOID_IDENTITY_RECORD_TYPE_FAIL_CLOSED")
+    if isinstance(existing, VoidIdentityIdempotencyContract) and isinstance(
+        incoming, VoidIdentityIdempotencyContract
+    ):
+        if existing.void_identity_id == incoming.void_identity_id:
+            return "IDEMPOTENT_REPLAY"
+        if _same_position_or_game(existing, incoming):
+            raise RuntimeError("VOID_IDENTITY_CONFLICT_FAIL_CLOSED")
+        return "DISTINCT_IDENTITY"
+    if _same_position_or_game(existing, incoming):
+        raise RuntimeError("VOID_IDENTITY_CONFLICTING_FINAL_FAIL_CLOSED")
+    return "DISTINCT_IDENTITY"
 
 
 def load_normalized_result_input(path: str | Path) -> tuple[NormalizedResultRecord, ...]:
@@ -970,10 +1199,16 @@ __all__ = (
     "P44A_RESULT_INPUT_SCHEMA",
     "P44A_VOID_AUTHORITY_INPUT_SCHEMA",
     "P44A_VOID_GRADING_ECONOMICS_SCHEMA",
+    "P44A_VOID_IDENTITY_IDEMPOTENCY_SCHEMA",
     "TERMINAL_NON_PLAYED_STATUS",
+    "VOID_CONFLICT_POLICY",
+    "VOID_REPLAY_POLICY",
     "VOID_TERMINAL_REASONS",
     "VoidGradingEconomicsContract",
+    "VoidIdentityIdempotencyContract",
     "build_void_grading_economics_contract",
+    "build_void_identity_idempotency_contract",
+    "classify_void_identity_replay",
     "load_normalized_pregame_input",
     "load_normalized_result_input",
     "parse_normalized_pregame_payload",
