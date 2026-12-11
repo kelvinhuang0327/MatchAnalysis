@@ -8,7 +8,8 @@ not-approved activation decision-record template, and Phase 11 the
 prospective (shadow) evaluation contract, and Phase 12 the
 prospective evaluation summary contract, and Phase 13 the
 prospective scope-coverage contract, and Phase 14 the
-prospective evidence-manifest contract; none is consumed by
+prospective evidence-manifest contract, and Phase 15 its strict
+payload re-validation parser; none is consumed by
 any settlement path. These tests lock the fail-closed behavior so
 enabling VOID grading must change them deliberately, together with a
 decision record.
@@ -58,6 +59,7 @@ from match_analysis.application.use_cases.p44a_normalized_workflow_input import 
     classify_void_identity_replay,
     parse_normalized_result_payload,
     parse_normalized_void_authority_payload,
+    parse_void_prospective_evidence_manifest_payload,
 )
 
 
@@ -1142,6 +1144,104 @@ class VoidSettlementContractTests(unittest.TestCase):
             with self.subTest(code=code, overrides=overrides):
                 with self.assertRaisesRegex(ValueError, code):
                     replace(manifest, **overrides)
+
+
+    def test_void_prospective_manifest_payload_round_trips(self) -> None:
+        manifest = self._manifest_contract()
+        parsed = parse_void_prospective_evidence_manifest_payload(
+            manifest.to_payload()
+        )
+        self.assertEqual(parsed, manifest)
+        self.assertFalse(parsed.settlement_applied)
+        self.assertTrue(parsed.positions_remain_pending)
+        self.assertTrue(parsed.requires_owner_approval)
+        self.assertFalse(parsed.void_grading_enabled)
+        self.assertFalse(hasattr(parsed, "to_p40_outcome"))
+
+    def test_void_prospective_manifest_payload_rejects_bad_shape(
+        self,
+    ) -> None:
+        payload = self._manifest_contract().to_payload()
+        cases = []
+        extra = dict(payload, settlement_status="VOID")
+        cases.append(
+            (extra, "VOID_PROSPECTIVE_MANIFEST_PAYLOAD_KEYS_FAIL_CLOSED")
+        )
+        missing = dict(payload)
+        del missing["evidence_digest"]
+        cases.append(
+            (missing, "VOID_PROSPECTIVE_MANIFEST_PAYLOAD_KEYS_FAIL_CLOSED")
+        )
+        cases.append(
+            (
+                dict(payload, schema_version="p44a.other.v1"),
+                "VOID_PROSPECTIVE_MANIFEST_PAYLOAD_SCHEMA_FAIL_CLOSED",
+            )
+        )
+        # JSON numbers must not coerce into decimal totals, and
+        # non-canonical decimal text is not the pinned payload form.
+        cases.append(
+            (
+                dict(payload, total_stake_units=3.5),
+                "VOID_PROSPECTIVE_MANIFEST_PAYLOAD_TYPE_FAIL_CLOSED",
+            )
+        )
+        cases.append(
+            (
+                dict(payload, total_stake_units="3.50"),
+                "VOID_PROSPECTIVE_MANIFEST_PAYLOAD_NONCANONICAL_FAIL_CLOSED",
+            )
+        )
+        cases.append(
+            (
+                dict(
+                    payload,
+                    prediction_row_ids=tuple(
+                        payload["prediction_row_ids"]
+                    ),
+                ),
+                "VOID_PROSPECTIVE_MANIFEST_PAYLOAD_TYPE_FAIL_CLOSED",
+            )
+        )
+        for bad, code in cases:
+            with self.subTest(code=code):
+                with self.assertRaisesRegex(RuntimeError, code):
+                    parse_void_prospective_evidence_manifest_payload(bad)
+
+    def test_void_prospective_manifest_payload_rejects_tampered(
+        self,
+    ) -> None:
+        payload = self._manifest_contract().to_payload()
+        for overrides, code in (
+            (
+                {"settlement_applied": True},
+                "VOID_PROSPECTIVE_MANIFEST_NOT_SETTLED_FAIL_CLOSED",
+            ),
+            (
+                {"void_grading_enabled": True},
+                "VOID_PROSPECTIVE_MANIFEST_DISCLOSURE_FAIL_CLOSED",
+            ),
+            (
+                {
+                    "total_stake_units": "9",
+                    "total_returned_stake_units": "9",
+                },
+                "VOID_PROSPECTIVE_MANIFEST_DIGEST_FAIL_CLOSED",
+            ),
+            (
+                {"evidence_digest": "0" * 64},
+                "VOID_PROSPECTIVE_MANIFEST_DIGEST_FAIL_CLOSED",
+            ),
+            (
+                {"scope_complete": False},
+                "VOID_PROSPECTIVE_MANIFEST_SCOPE_FAIL_CLOSED",
+            ),
+        ):
+            with self.subTest(code=code):
+                with self.assertRaisesRegex(ValueError, code):
+                    parse_void_prospective_evidence_manifest_payload(
+                        dict(payload, **overrides)
+                    )
 
 
 if __name__ == "__main__":

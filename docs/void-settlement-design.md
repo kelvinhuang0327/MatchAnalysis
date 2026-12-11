@@ -39,7 +39,12 @@ prospective evidence-manifest contract
 `build_void_prospective_evidence_manifest_contract`, schema
 `p44a.void_prospective_evidence_manifest_contract.v1`) binding a summary
 to its exact coverage proof under one canonical evidence digest; it
-settles nothing.
+settles nothing. Phase 15 adds a strict manifest payload parser
+(`parse_void_prospective_evidence_manifest_payload`) so stored
+owner-review evidence is re-validated on re-read — exact keys,
+JSON-native types, canonical decimal text, and the constructor's
+scope/economics/disclosure/not-settled/digest checks — instead of
+being trusted; it settles nothing.
 
 ## Current state
 
@@ -163,7 +168,9 @@ prospective scope-coverage contract pins exact declared-scope
 coverage and rejects missing/unexpected/empty/duplicated scope and
 settled claims, the prospective evidence-manifest contract pins the
 summary/coverage binding and evidence digest and rejects mismatched
-pairings, tampered totals/digests, and settled claims, the disclosure contract pins the not-supported
+pairings, tampered totals/digests, and settled claims, the manifest
+payload parser pins round-trip re-validation and rejects bad shape,
+non-canonical decimals, and tampered or settled payloads, the disclosure contract pins the not-supported
 `void_support` marker,
 disabled grading, and the change-only-with-grading policy, rejects
 claiming support or enabled grading, and keeps the marker in sync

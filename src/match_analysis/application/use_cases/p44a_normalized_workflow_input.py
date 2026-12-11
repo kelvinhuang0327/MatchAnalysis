@@ -2088,6 +2088,119 @@ def build_void_prospective_evidence_manifest_contract(
     )
 
 
+def parse_void_prospective_evidence_manifest_payload(
+    payload: Mapping[str, Any],
+) -> VoidProspectiveEvidenceManifestContract:
+    """Re-validate a serialized shadow VOID evidence manifest.
+
+    Owner-review evidence may be stored and re-read later; parsing
+    it back must not trust the file. The payload must carry exactly
+    the manifest keys (no missing or extra fields, so no settled
+    outcome can be smuggled alongside), with JSON-native types and
+    canonical decimal text, and the contract constructor then
+    re-checks scope, economics, disclosure, not-settled state, and
+    the evidence digest. Any deviation fails closed. Parsing
+    grades and settles nothing; positions remain pending and owner
+    approval is still required.
+    """
+    if not isinstance(payload, Mapping):
+        raise RuntimeError(
+            "VOID_PROSPECTIVE_MANIFEST_PAYLOAD_INVALID_FAIL_CLOSED"
+        )
+    expected_keys = {
+        "schema_version",
+        "prediction_row_ids",
+        "void_identity_ids",
+        "would_be_void_count",
+        "replayed_duplicate_count",
+        "total_stake_units",
+        "total_returned_stake_units",
+        "total_net_paper_units",
+        "total_paper_cost_units",
+        "scope_complete",
+        "summary_schema_version",
+        "coverage_schema_version",
+        "evidence_digest",
+        "void_support",
+        "void_grading_enabled",
+        "evaluation_mode",
+        "prospective_outcome",
+        "settlement_applied",
+        "positions_remain_pending",
+        "requires_owner_approval",
+    }
+    if set(payload) != expected_keys:
+        raise RuntimeError(
+            "VOID_PROSPECTIVE_MANIFEST_PAYLOAD_KEYS_FAIL_CLOSED"
+        )
+    if (
+        payload["schema_version"]
+        != P44A_VOID_PROSPECTIVE_EVIDENCE_MANIFEST_SCHEMA
+    ):
+        raise RuntimeError(
+            "VOID_PROSPECTIVE_MANIFEST_PAYLOAD_SCHEMA_FAIL_CLOSED"
+        )
+    for field_name in ("prediction_row_ids", "void_identity_ids"):
+        ids = payload[field_name]
+        if not isinstance(ids, list) or not all(
+            isinstance(value, str) for value in ids
+        ):
+            raise RuntimeError(
+                "VOID_PROSPECTIVE_MANIFEST_PAYLOAD_TYPE_FAIL_CLOSED"
+            )
+    for field_name in (
+        "total_stake_units",
+        "total_returned_stake_units",
+        "total_net_paper_units",
+        "total_paper_cost_units",
+    ):
+        # Decimal totals are canonical text in the payload; a JSON
+        # number would silently coerce through binary float.
+        if not isinstance(payload[field_name], str):
+            raise RuntimeError(
+                "VOID_PROSPECTIVE_MANIFEST_PAYLOAD_TYPE_FAIL_CLOSED"
+            )
+    manifest = VoidProspectiveEvidenceManifestContract(
+        prediction_row_ids=tuple(payload["prediction_row_ids"]),
+        void_identity_ids=tuple(payload["void_identity_ids"]),
+        would_be_void_count=payload["would_be_void_count"],
+        replayed_duplicate_count=payload["replayed_duplicate_count"],
+        total_stake_units=_decimal(
+            payload["total_stake_units"], field_name="total_stake_units"
+        ),
+        total_returned_stake_units=_decimal(
+            payload["total_returned_stake_units"],
+            field_name="total_returned_stake_units",
+        ),
+        total_net_paper_units=_decimal(
+            payload["total_net_paper_units"],
+            field_name="total_net_paper_units",
+        ),
+        total_paper_cost_units=_decimal(
+            payload["total_paper_cost_units"],
+            field_name="total_paper_cost_units",
+        ),
+        scope_complete=payload["scope_complete"],
+        summary_schema_version=payload["summary_schema_version"],
+        coverage_schema_version=payload["coverage_schema_version"],
+        evidence_digest=payload["evidence_digest"],
+        void_support=payload["void_support"],
+        void_grading_enabled=payload["void_grading_enabled"],
+        evaluation_mode=payload["evaluation_mode"],
+        prospective_outcome=payload["prospective_outcome"],
+        settlement_applied=payload["settlement_applied"],
+        positions_remain_pending=payload["positions_remain_pending"],
+        requires_owner_approval=payload["requires_owner_approval"],
+    )
+    if manifest.to_payload() != dict(payload):
+        # Reject non-canonical representations (e.g. "3.50" for
+        # "3.5") so one evidence set has exactly one payload form.
+        raise RuntimeError(
+            "VOID_PROSPECTIVE_MANIFEST_PAYLOAD_NONCANONICAL_FAIL_CLOSED"
+        )
+    return manifest
+
+
 def load_normalized_result_input(path: str | Path) -> tuple[NormalizedResultRecord, ...]:
     """Load independent final-result observations from JSONL."""
 
