@@ -60,9 +60,12 @@ before activation; an unchecked or `TBD` item blocks activation.
   `p44a.void_prospective_scope_coverage_contract.v1` (no missing or
   unexpected positions), bound as
   `p44a.void_prospective_evidence_manifest_contract.v1` (summary and
-  coverage pinned under one evidence digest) and re-validated on
-  re-read by its strict payload parser, are attached for owner
-  review; they applied
+  coverage pinned under one evidence digest), re-validated on
+  re-read by its strict payload parser, and classified on
+  re-submission (identical evidence replays idempotently, disjoint
+  scopes are distinct, overlapping different evidence is rejected
+  fail-closed rather than replacing reviewed evidence), are attached
+  for owner review; they applied
   no settlement and left positions pending: TBD.
 - [ ] Wiring: the settlement path that will consume the contracts, its
   producer of VOID records, and its persistence/replay behavior are named

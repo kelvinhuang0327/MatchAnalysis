@@ -44,7 +44,13 @@ settles nothing. Phase 15 adds a strict manifest payload parser
 owner-review evidence is re-validated on re-read — exact keys,
 JSON-native types, canonical decimal text, and the constructor's
 scope/economics/disclosure/not-settled/digest checks — instead of
-being trusted; it settles nothing.
+being trusted; it settles nothing. Phase 16 adds manifest
+replay/conflict classification
+(`classify_void_prospective_evidence_manifest_replay`): identical
+re-submitted evidence is an idempotent replay, a disjoint scope is
+distinct evidence, and different evidence overlapping a frozen
+scope is rejected fail-closed instead of replacing what an owner
+reviewed; it settles nothing.
 
 ## Current state
 
@@ -123,6 +129,14 @@ being trusted; it settles nothing.
   `settlement_applied` is false, every position remains pending,
   grading stays disabled, and owner approval is still required. No
   settlement path consumes it, so it grades and settles nothing.
+- Re-submitted manifest evidence is now classified against the
+  frozen manifest (both re-validated first): identical payload and
+  digest replay idempotently, disjoint scopes are distinct, and any
+  overlapping scope carrying different totals, identities, or replay
+  count -- including partial overlap -- is rejected fail-closed.
+  `settlement_applied` is false, every position remains pending,
+  grading stays disabled, and owner approval is still required. No
+  settlement path consumes it, so it grades and settles nothing.
 - Paper positions only; nothing here submits or supports real bets.
 
 ## Design for future VOID support
@@ -170,7 +184,9 @@ settled claims, the prospective evidence-manifest contract pins the
 summary/coverage binding and evidence digest and rejects mismatched
 pairings, tampered totals/digests, and settled claims, the manifest
 payload parser pins round-trip re-validation and rejects bad shape,
-non-canonical decimals, and tampered or settled payloads, the disclosure contract pins the not-supported
+non-canonical decimals, and tampered or settled payloads, the manifest
+replay classifier pins idempotent identical replay, distinct disjoint
+evidence, and overlapping-scope conflict rejection, the disclosure contract pins the not-supported
 `void_support` marker,
 disabled grading, and the change-only-with-grading policy, rejects
 claiming support or enabled grading, and keeps the marker in sync
