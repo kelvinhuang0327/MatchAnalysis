@@ -1,13 +1,16 @@
 """Contract tests pinning VOID preconditions (design: docs/void-settlement-design.md).
 
-VOID settlement grading is not implemented. Phase 6 adds only the
-authority contract (explicit terminal non-played evidence); these tests
-lock the fail-closed behavior so enabling VOID grading must change them
-deliberately, together with a decision record.
+VOID settlement grading is not implemented. Phase 6 added the authority
+contract (explicit terminal non-played evidence) and Phase 7 adds only
+the grading/economics contract; neither is consumed by any settlement
+path. These tests lock the fail-closed behavior so enabling VOID grading
+must change them deliberately, together with a decision record.
 """
 
 from __future__ import annotations
 
+from dataclasses import replace
+from decimal import Decimal
 from pathlib import Path
 import unittest
 
@@ -16,8 +19,11 @@ from match_analysis.application.use_cases.moneyline_paper_decision import (
 )
 from match_analysis.application.use_cases.p44a_normalized_workflow_input import (
     P44A_VOID_AUTHORITY_INPUT_SCHEMA,
+    P44A_VOID_GRADING_ECONOMICS_SCHEMA,
     TERMINAL_NON_PLAYED_STATUS,
     NormalizedResultRecord,
+    VoidGradingEconomicsContract,
+    build_void_grading_economics_contract,
     parse_normalized_result_payload,
     parse_normalized_void_authority_payload,
 )
@@ -135,6 +141,123 @@ class VoidSettlementContractTests(unittest.TestCase):
         # contract, so no VOID settlement can be produced from it yet.
         with self.assertRaises((RuntimeError, ValueError)):
             parse_normalized_result_payload(_void_authority_payload())
+
+    def test_void_grading_economics_contract_pins_step3_economics(self) -> None:
+        authority = parse_normalized_void_authority_payload(
+            _void_authority_payload()
+        )
+        contract = build_void_grading_economics_contract(
+            authority, stake_units="1"
+        )
+        self.assertEqual(contract.stake_units, Decimal("1"))
+        self.assertEqual(contract.returned_stake_units, Decimal("1"))
+        self.assertEqual(contract.net_paper_units, Decimal("0"))
+        self.assertEqual(contract.paper_cost_units, Decimal("0"))
+        self.assertTrue(contract.counts_toward_void_metric)
+        self.assertFalse(contract.included_in_settled_non_void_denominator)
+        self.assertFalse(contract.included_in_roi_denominator)
+        # Bound to the authority identity; no settlement projection.
+        self.assertEqual(contract.prediction_row_id, "a" * 64)
+        self.assertEqual(contract.provider_game_id, "fixture-game-1")
+        self.assertFalse(hasattr(contract, "to_p40_outcome"))
+        self.assertEqual(
+            contract.to_payload(),
+            {
+                "schema_version": P44A_VOID_GRADING_ECONOMICS_SCHEMA,
+                "prediction_row_id": "a" * 64,
+                "provider_namespace": "MLB_STATS_API",
+                "provider_game_id": "fixture-game-1",
+                "game_number": 1,
+                "stake_units": "1",
+                "returned_stake_units": "1",
+                "net_paper_units": "0",
+                "paper_cost_units": "0",
+                "counts_toward_void_metric": True,
+                "included_in_settled_non_void_denominator": False,
+                "included_in_roi_denominator": False,
+            },
+        )
+
+    def test_void_grading_economics_rejects_invalid_stake(self) -> None:
+        authority = parse_normalized_void_authority_payload(
+            _void_authority_payload()
+        )
+        for stake in ("0", "-1", "NaN", "Infinity", "not-a-decimal", True):
+            with self.subTest(stake=stake):
+                with self.assertRaises(ValueError):
+                    build_void_grading_economics_contract(
+                        authority, stake_units=stake  # type: ignore[arg-type]
+                    )
+
+    def test_void_grading_economics_revalidates_authority(self) -> None:
+        authority = parse_normalized_void_authority_payload(
+            _void_authority_payload()
+        )
+        # Directly constructed/tampered records cannot bypass parsing.
+        for tampered, code in (
+            (
+                replace(authority, status="Cancelled"),
+                "VOID_AUTHORITY_NOT_TERMINAL_FAIL_CLOSED",
+            ),
+            (
+                replace(authority, will_not_be_played_or_completed=False),
+                "VOID_AUTHORITY_ATTESTATION_REQUIRED_FAIL_CLOSED",
+            ),
+            (
+                replace(authority, terminal_reason="POSTPONED"),
+                "VOID_AUTHORITY_REASON_NOT_SUPPORTED_FAIL_CLOSED",
+            ),
+        ):
+            with self.subTest(code=code):
+                with self.assertRaisesRegex(RuntimeError, code):
+                    build_void_grading_economics_contract(
+                        tampered, stake_units="1"
+                    )
+        with self.assertRaisesRegex(
+            RuntimeError, "VOID_AUTHORITY_NOT_TERMINAL_FAIL_CLOSED"
+        ):
+            build_void_grading_economics_contract(
+                _void_authority_payload(),  # type: ignore[arg-type]
+                stake_units="1",
+            )
+
+    def test_void_grading_economics_rejects_inconsistent_contract(self) -> None:
+        authority = parse_normalized_void_authority_payload(
+            _void_authority_payload()
+        )
+        contract = build_void_grading_economics_contract(
+            authority, stake_units="1"
+        )
+        for overrides, code in (
+            (
+                {"returned_stake_units": Decimal("0")},
+                "VOID_ECONOMICS_STAKE_NOT_RETURNED_FAIL_CLOSED",
+            ),
+            (
+                {"net_paper_units": Decimal("-1")},
+                "VOID_ECONOMICS_NONZERO_NET_OR_COST_FAIL_CLOSED",
+            ),
+            (
+                {"paper_cost_units": Decimal("0.01")},
+                "VOID_ECONOMICS_NONZERO_NET_OR_COST_FAIL_CLOSED",
+            ),
+            (
+                {"included_in_roi_denominator": True},
+                "VOID_ECONOMICS_DENOMINATOR_FAIL_CLOSED",
+            ),
+            (
+                {"included_in_settled_non_void_denominator": True},
+                "VOID_ECONOMICS_DENOMINATOR_FAIL_CLOSED",
+            ),
+            (
+                {"counts_toward_void_metric": False},
+                "VOID_ECONOMICS_DENOMINATOR_FAIL_CLOSED",
+            ),
+        ):
+            with self.subTest(code=code):
+                with self.assertRaisesRegex(ValueError, code):
+                    replace(contract, **overrides)
+        self.assertIsInstance(contract, VoidGradingEconomicsContract)
 
     def test_void_support_disclosure_marker_present(self) -> None:
         source = (

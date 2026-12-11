@@ -1,10 +1,14 @@
 # VOID settlement support — design (grading not yet implemented)
 
-Status: Phase 6 implemented step 1–2 below as a contract only
+Status: Phase 6 implemented steps 1–2 below as a contract only
 (`NormalizedVoidAuthorityRecord` / `parse_normalized_void_authority_payload`
-in `p44a_normalized_workflow_input.py`). This changes no settlement
-semantics; the current behavior in `docs/settlement-contract.md` remains
-authoritative until a decision record supersedes it.
+in `p44a_normalized_workflow_input.py`); Phase 7 adds step 3 as a
+contract only (`VoidGradingEconomicsContract` /
+`build_void_grading_economics_contract`, schema
+`p44a.void_grading_economics_contract.v1`). Neither contract is consumed
+by any settlement path. This changes no settlement semantics; the
+current behavior in `docs/settlement-contract.md` remains authoritative
+until a decision record supersedes it.
 
 ## Current state
 
@@ -21,6 +25,12 @@ authoritative until a decision record supersedes it.
   `will_not_be_played_or_completed: true`, with score/winner fields
   rejected. No settlement path consumes this record yet, and it cannot
   enter the FINAL result contract, so such games still remain pending.
+- The grading/economics contract now pins step 3 against authority
+  evidence only (re-validated at build time): stake returned in full,
+  net paper units `0`, paper cost `0`, counted in the `void` metric,
+  excluded from the settled non-void and ROI denominators. Inconsistent
+  economics fail closed at construction. No settlement path consumes
+  this contract yet, so it grades and settles nothing.
 - Paper positions only; nothing here submits or supports real bets.
 
 ## Design for future VOID support
@@ -50,6 +60,9 @@ authoritative until a decision record supersedes it.
 above against current behavior: non-FINAL statuses fail closed, only
 explicit terminal authority evidence parses (provider statuses, missing
 attestation, unsupported reasons, and score fields are rejected), the
-`void_support` disclosure marker is present, and no code path produces
-a VOID settlement today. Implementing VOID grading (steps 3–5) must
-update those tests and this document together with a decision record.
+economics contract pins stake-return/net-zero/cost-zero/denominator
+rules and rejects invalid stakes, tampered authority records, and
+inconsistent economics, the `void_support` disclosure marker is present,
+and no code path produces a VOID settlement today. Implementing VOID
+grading (steps 4–5, wiring the contracts into settlement) must update
+those tests and this document together with a decision record.
