@@ -2694,6 +2694,54 @@ def parse_void_prospective_evidence_manifest_registry_payload(
     return registry
 
 
+def classify_void_prospective_evidence_manifest_registry_replay(
+    existing: VoidProspectiveEvidenceManifestRegistryContract,
+    incoming: VoidProspectiveEvidenceManifestRegistryContract,
+) -> str:
+    """Classify a re-submitted shadow VOID evidence registry (Phase 19).
+
+    A frozen registry is the pinned set of evidence an owner
+    reviewed (Phase 17), re-readable via its strict payload parser
+    (Phase 18); re-submitting it must follow the Phase 16 manifest
+    discipline at registry level. The identical registry (same
+    payload and ``registry_digest``, including replay count) is an
+    ``IDEMPOTENT_REPLAY`` no-op, and a registry over a fully
+    disjoint scope -- no shared manifest digest, prediction row, or
+    void identity -- is ``DISTINCT_EVIDENCE``. Anything else that
+    overlaps the frozen registry (a subset or superset, the same
+    manifests recorded with a different replay count, or different
+    evidence over shared positions) is rejected fail-closed instead
+    of silently replacing or double-counting reviewed evidence.
+    Both registries are re-validated first, so a tampered or
+    settled claim never classifies as a replay. Contract only: this
+    grades and settles nothing, positions remain pending, and owner
+    approval is still required for activation.
+    """
+    for registry in (existing, incoming):
+        if not isinstance(
+            registry, VoidProspectiveEvidenceManifestRegistryContract
+        ):
+            raise RuntimeError(
+                "VOID_PROSPECTIVE_MANIFEST_REGISTRY_REPLAY_INVALID_FAIL_CLOSED"
+            )
+    existing = replace(existing)
+    incoming = replace(incoming)
+    if existing.to_payload() == incoming.to_payload():
+        return "IDEMPOTENT_REPLAY"
+    if (
+        set(existing.manifest_evidence_digests)
+        & set(incoming.manifest_evidence_digests)
+        or set(existing.prediction_row_ids)
+        & set(incoming.prediction_row_ids)
+        or set(existing.void_identity_ids)
+        & set(incoming.void_identity_ids)
+    ):
+        raise RuntimeError(
+            "VOID_PROSPECTIVE_MANIFEST_REGISTRY_CONFLICT_FAIL_CLOSED"
+        )
+    return "DISTINCT_EVIDENCE"
+
+
 def load_normalized_result_input(path: str | Path) -> tuple[NormalizedResultRecord, ...]:
     """Load independent final-result observations from JSONL."""
 
