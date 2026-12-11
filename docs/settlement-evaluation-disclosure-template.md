@@ -24,7 +24,8 @@ field.
 - Decisions recorded (BET / NO_BET, with NO_BET reasons):
 - Settled positions (WIN / LOSS):
 - Pending positions and why (including non-final games; VOID grading is not
-  supported by the current result contract):
+  supported by the current result contract,
+  `void_support: NOT_SUPPORTED_BY_CURRENT_OFFICIAL_RESULT_CONTRACT`):
 - Paper cost charged (WIN/LOSS only, not VOID):
 
 ## Limitations
