@@ -30,6 +30,14 @@ from .p40a_moneyline_paper_bet_pass import (
 
 P44A_PREGAME_INPUT_SCHEMA = "p44a.normalized_pregame_input.v1"
 P44A_RESULT_INPUT_SCHEMA = "p44a.normalized_result_input.v1"
+# VOID authority contract (docs/void-settlement-design.md, step 1 only):
+# an explicit terminal non-played status, distinct from provider statuses
+# such as Cancelled/Postponed/Suspended and from the FINAL result status.
+# Parsing this record does not grade or settle anything; VOID settlement
+# remains unsupported and every settlement path still fails closed.
+P44A_VOID_AUTHORITY_INPUT_SCHEMA = "p44a.normalized_void_authority_input.v1"
+TERMINAL_NON_PLAYED_STATUS = "TERMINAL_NON_PLAYED"
+VOID_TERMINAL_REASONS = frozenset({"CANCELLED_NO_RESCHEDULE"})
 P44A_REPORT_RELATIVE_PATH = Path("report/p44a_source_agnostic_prospective_input")
 
 FORBIDDEN_PREGAME_FIELD_NAMES = frozenset(
@@ -108,6 +116,23 @@ _RESULT_REQUIRED = (
     "result_observed_at_utc",
     "source_identity",
     "game_type",
+)
+_VOID_AUTHORITY_REQUIRED = (
+    "prediction_row_id",
+    "provider_namespace",
+    "provider_game_id",
+    "game_number",
+    "status",
+    "terminal_reason",
+    "will_not_be_played_or_completed",
+    "authority_observed_at_utc",
+    "source_identity",
+    "game_type",
+)
+# A terminal non-played game has no score or winner; carrying either would
+# overload the result contract instead of stating the terminal fact.
+_VOID_AUTHORITY_FORBIDDEN = frozenset(
+    {"home_score", "away_score", "actual_winner", "final_winner", "target_home_win"}
 )
 
 
@@ -656,6 +681,105 @@ def parse_normalized_result_payload(row: Mapping[str, Any]) -> NormalizedResultR
     )
 
 
+@dataclass(frozen=True, slots=True)
+class NormalizedVoidAuthorityRecord:
+    """Authoritative terminal non-played evidence (contract only).
+
+    This record states that a game will not be played/completed. It is
+    deliberately not a result: it carries no score or winner, has no
+    projection onto an outcome row, and no settlement path consumes it
+    yet, so positions on such games remain pending (fail-closed).
+    """
+
+    prediction_row_id: str
+    provider_namespace: str
+    provider_game_id: str
+    game_number: int
+    status: str
+    terminal_reason: str
+    will_not_be_played_or_completed: bool
+    authority_observed_at_utc: str
+    source_identity: str
+    game_type: str
+
+    def to_payload(self) -> dict[str, Any]:
+        return {
+            "schema_version": P44A_VOID_AUTHORITY_INPUT_SCHEMA,
+            "prediction_row_id": self.prediction_row_id,
+            "provider_namespace": self.provider_namespace,
+            "provider_game_id": self.provider_game_id,
+            "game_number": self.game_number,
+            "status": self.status,
+            "terminal_reason": self.terminal_reason,
+            "will_not_be_played_or_completed": self.will_not_be_played_or_completed,
+            "authority_observed_at_utc": self.authority_observed_at_utc,
+            "source_identity": self.source_identity,
+            "game_type": self.game_type,
+        }
+
+
+def parse_normalized_void_authority_payload(
+    row: Mapping[str, Any],
+) -> NormalizedVoidAuthorityRecord:
+    """Parse explicit VOID authority evidence, failing closed otherwise.
+
+    Only an authoritative record that explicitly attests the game will
+    not be played/completed, with a supported terminal reason, parses.
+    Provider statuses (Cancelled/Postponed/Suspended/VOID), a FINAL
+    result, a missing/false attestation, or score/winner fields are all
+    rejected; absence of a FINAL result is never sufficient evidence.
+    """
+    _reject_conflicting_game_type_alias(row, field_name="normalized void authority row")
+    forbidden = sorted(set(row).intersection(_VOID_AUTHORITY_FORBIDDEN))
+    if forbidden:
+        raise ValueError(
+            "VOID_AUTHORITY_SCORE_FIELDS_REJECTED "
+            f"void authority input must not contain {', '.join(forbidden)}"
+        )
+    missing = [key for key in _VOID_AUTHORITY_REQUIRED if key not in row]
+    if missing:
+        raise ValueError(f"normalized void authority row missing keys: {missing}")
+    schema = row.get("schema_version")
+    if schema != P44A_VOID_AUTHORITY_INPUT_SCHEMA:
+        raise ValueError(
+            "normalized void authority schema must be "
+            f"{P44A_VOID_AUTHORITY_INPUT_SCHEMA}, got {schema!r}"
+        )
+    status = _text(row.get("status"), field_name="status")
+    if status != TERMINAL_NON_PLAYED_STATUS:
+        raise RuntimeError("VOID_AUTHORITY_NOT_TERMINAL_FAIL_CLOSED")
+    if row.get("will_not_be_played_or_completed") is not True:
+        raise RuntimeError("VOID_AUTHORITY_ATTESTATION_REQUIRED_FAIL_CLOSED")
+    terminal_reason = _text(row.get("terminal_reason"), field_name="terminal_reason")
+    if terminal_reason not in VOID_TERMINAL_REASONS:
+        raise RuntimeError("VOID_AUTHORITY_REASON_NOT_SUPPORTED_FAIL_CLOSED")
+    observed_at = _text(
+        row.get("authority_observed_at_utc"), field_name="authority_observed_at_utc"
+    )
+    parse_canonical_utc(observed_at)
+    game_type = row.get("game_type", row.get("gameType"))
+    if not isinstance(game_type, str) or not game_type.strip():
+        raise ValueError(
+            "normalized void authority game_type must be a non-empty provider value"
+        )
+    return NormalizedVoidAuthorityRecord(
+        prediction_row_id=_sha(row.get("prediction_row_id"), field_name="prediction_row_id"),
+        provider_namespace=_text(
+            row.get("provider_namespace"), field_name="provider_namespace"
+        ),
+        provider_game_id=_text(
+            row.get("provider_game_id"), field_name="provider_game_id"
+        ),
+        game_number=_positive_int(row.get("game_number"), field_name="game_number"),
+        status=status,
+        terminal_reason=terminal_reason,
+        will_not_be_played_or_completed=True,
+        authority_observed_at_utc=observed_at,
+        source_identity=_text(row.get("source_identity"), field_name="source_identity"),
+        game_type=game_type,
+    )
+
+
 def load_normalized_result_input(path: str | Path) -> tuple[NormalizedResultRecord, ...]:
     """Load independent final-result observations from JSONL."""
 
@@ -710,13 +834,18 @@ __all__ = (
     "FORBIDDEN_PREGAME_FIELD_NAMES",
     "NormalizedPregameInput",
     "NormalizedResultRecord",
+    "NormalizedVoidAuthorityRecord",
     "P44A_PREGAME_INPUT_SCHEMA",
     "P44A_REPORT_RELATIVE_PATH",
     "P44A_RESULT_INPUT_SCHEMA",
+    "P44A_VOID_AUTHORITY_INPUT_SCHEMA",
+    "TERMINAL_NON_PLAYED_STATUS",
+    "VOID_TERMINAL_REASONS",
     "load_normalized_pregame_input",
     "load_normalized_result_input",
     "parse_normalized_pregame_payload",
     "parse_normalized_result_payload",
+    "parse_normalized_void_authority_payload",
     "project_normalized_results",
     "reject_pregame_outcome_fields",
     "write_normalized_pregame_input",
