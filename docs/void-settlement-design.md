@@ -59,7 +59,13 @@ pinning a set of frozen manifests as one tamper-evident record:
 distinct manifests must be pairwise scope-disjoint, exact
 re-submissions count once as `replayed_manifest_count`, and one
 `registry_digest` binds the sorted manifest evidence digests to the
-union scope and totals; it settles nothing.
+union scope and totals; it settles nothing. Phase 18 adds a strict
+registry payload parser
+(`parse_void_prospective_evidence_manifest_registry_payload`) so a
+stored registry is re-validated on re-read — exact keys,
+JSON-native types, canonical decimal text, and the constructor's
+scope/count/economics/disclosure/not-settled/digest checks —
+instead of being trusted; it settles nothing.
 
 ## Current state
 
@@ -157,6 +163,16 @@ union scope and totals; it settles nothing.
   remains pending, grading stays disabled, and owner approval is
   still required. No settlement path consumes it, so it grades and
   settles nothing.
+- A stored registry is now re-validated on re-read by its strict
+  payload parser: exact keys (no settled outcome smuggled
+  alongside), JSON-native types, canonical decimal text, and the
+  constructor's scope/count/economics/disclosure/not-settled/
+  registry-digest checks, so swapped totals, a dropped replay
+  count, or a settled claim in the file is rejected fail-closed
+  instead of trusted. `settlement_applied` is false, every
+  position remains pending, grading stays disabled, and owner
+  approval is still required. No settlement path consumes it, so
+  it grades and settles nothing.
 - Paper positions only; nothing here submits or supports real bets.
 
 ## Design for future VOID support
@@ -209,8 +225,10 @@ replay classifier pins idempotent identical replay, distinct disjoint
 evidence, and overlapping-scope conflict rejection, the manifest
 registry contract pins pairwise-disjoint accumulation, replay
 counting, order-independent registry digest, and rejects empty,
-invalid, conflicting, tampered, and settled registries, the disclosure contract pins the not-supported
-`void_support` marker,
+invalid, conflicting, tampered, and settled registries, the registry
+payload parser pins round-trip re-validation and rejects bad shape,
+non-canonical decimals, and tampered or settled payloads, the
+disclosure contract pins the not-supported `void_support` marker,
 disabled grading, and the change-only-with-grading policy, rejects
 claiming support or enabled grading, and keeps the marker in sync
 across metrics, this document, the settlement contract, and the

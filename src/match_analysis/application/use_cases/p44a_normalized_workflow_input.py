@@ -2574,6 +2574,126 @@ def build_void_prospective_evidence_manifest_registry_contract(
     return VoidProspectiveEvidenceManifestRegistryContract(**fields)
 
 
+def parse_void_prospective_evidence_manifest_registry_payload(
+    payload: Mapping[str, Any],
+) -> VoidProspectiveEvidenceManifestRegistryContract:
+    """Re-validate a serialized shadow VOID evidence registry.
+
+    A registry may be stored and re-read later for owner review;
+    parsing it back must not trust the file (Phase 18, mirroring
+    the Phase 15 manifest parser). The payload must carry exactly
+    the registry keys (no missing or extra fields, so no settled
+    outcome can be smuggled alongside), with JSON-native types and
+    canonical decimal text, and the contract constructor then
+    re-checks manifest/union scope, counts, economics, disclosure,
+    not-settled state, and the registry digest. Any deviation
+    fails closed. Parsing grades and settles nothing; positions
+    remain pending and owner approval is still required.
+    """
+    if not isinstance(payload, Mapping):
+        raise RuntimeError(
+            "VOID_PROSPECTIVE_MANIFEST_REGISTRY_PAYLOAD_INVALID_FAIL_CLOSED"
+        )
+    expected_keys = {
+        "schema_version",
+        "manifest_schema_version",
+        "manifest_evidence_digests",
+        "manifest_count",
+        "replayed_manifest_count",
+        "prediction_row_ids",
+        "void_identity_ids",
+        "would_be_void_count",
+        "total_stake_units",
+        "total_returned_stake_units",
+        "total_net_paper_units",
+        "total_paper_cost_units",
+        "void_support",
+        "void_grading_enabled",
+        "evaluation_mode",
+        "prospective_outcome",
+        "settlement_applied",
+        "positions_remain_pending",
+        "requires_owner_approval",
+        "registry_digest",
+    }
+    if set(payload) != expected_keys:
+        raise RuntimeError(
+            "VOID_PROSPECTIVE_MANIFEST_REGISTRY_PAYLOAD_KEYS_FAIL_CLOSED"
+        )
+    if (
+        payload["schema_version"]
+        != P44A_VOID_PROSPECTIVE_EVIDENCE_MANIFEST_REGISTRY_SCHEMA
+    ):
+        raise RuntimeError(
+            "VOID_PROSPECTIVE_MANIFEST_REGISTRY_PAYLOAD_SCHEMA_FAIL_CLOSED"
+        )
+    for field_name in (
+        "manifest_evidence_digests",
+        "prediction_row_ids",
+        "void_identity_ids",
+    ):
+        ids = payload[field_name]
+        if not isinstance(ids, list) or not all(
+            isinstance(value, str) for value in ids
+        ):
+            raise RuntimeError(
+                "VOID_PROSPECTIVE_MANIFEST_REGISTRY_PAYLOAD_TYPE_FAIL_CLOSED"
+            )
+    for field_name in (
+        "total_stake_units",
+        "total_returned_stake_units",
+        "total_net_paper_units",
+        "total_paper_cost_units",
+    ):
+        # Decimal totals are canonical text in the payload; a JSON
+        # number would silently coerce through binary float.
+        if not isinstance(payload[field_name], str):
+            raise RuntimeError(
+                "VOID_PROSPECTIVE_MANIFEST_REGISTRY_PAYLOAD_TYPE_FAIL_CLOSED"
+            )
+    registry = VoidProspectiveEvidenceManifestRegistryContract(
+        manifest_evidence_digests=tuple(
+            payload["manifest_evidence_digests"]
+        ),
+        manifest_count=payload["manifest_count"],
+        replayed_manifest_count=payload["replayed_manifest_count"],
+        prediction_row_ids=tuple(payload["prediction_row_ids"]),
+        void_identity_ids=tuple(payload["void_identity_ids"]),
+        would_be_void_count=payload["would_be_void_count"],
+        total_stake_units=_decimal(
+            payload["total_stake_units"], field_name="total_stake_units"
+        ),
+        total_returned_stake_units=_decimal(
+            payload["total_returned_stake_units"],
+            field_name="total_returned_stake_units",
+        ),
+        total_net_paper_units=_decimal(
+            payload["total_net_paper_units"],
+            field_name="total_net_paper_units",
+        ),
+        total_paper_cost_units=_decimal(
+            payload["total_paper_cost_units"],
+            field_name="total_paper_cost_units",
+        ),
+        manifest_schema_version=payload["manifest_schema_version"],
+        registry_digest=payload["registry_digest"],
+        void_support=payload["void_support"],
+        void_grading_enabled=payload["void_grading_enabled"],
+        evaluation_mode=payload["evaluation_mode"],
+        prospective_outcome=payload["prospective_outcome"],
+        settlement_applied=payload["settlement_applied"],
+        positions_remain_pending=payload["positions_remain_pending"],
+        requires_owner_approval=payload["requires_owner_approval"],
+    )
+    if registry.to_payload() != dict(payload):
+        # Reject non-canonical representations (e.g. "5.50" for
+        # "5.5") so one registry has exactly one payload form.
+        raise RuntimeError(
+            "VOID_PROSPECTIVE_MANIFEST_REGISTRY_PAYLOAD_NONCANONICAL_FAIL_CLOSED"
+        )
+    return registry
+
+
 def load_normalized_result_input(path: str | Path) -> tuple[NormalizedResultRecord, ...]:
     """Load independent final-result observations from JSONL."""
 
@@ -2673,6 +2793,7 @@ __all__ = (
     "parse_normalized_result_payload",
     "parse_normalized_void_authority_payload",
     "parse_void_prospective_evidence_manifest_payload",
+    "parse_void_prospective_evidence_manifest_registry_payload",
     "project_normalized_results",
     "reject_pregame_outcome_fields",
     "write_normalized_pregame_input",

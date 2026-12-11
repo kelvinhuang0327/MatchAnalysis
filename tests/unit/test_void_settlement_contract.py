@@ -65,6 +65,7 @@ from match_analysis.application.use_cases.p44a_normalized_workflow_input import 
     parse_normalized_result_payload,
     parse_normalized_void_authority_payload,
     parse_void_prospective_evidence_manifest_payload,
+    parse_void_prospective_evidence_manifest_registry_payload,
 )
 
 
@@ -1566,6 +1567,165 @@ class VoidSettlementContractTests(unittest.TestCase):
             with self.subTest(code=code, overrides=overrides):
                 with self.assertRaisesRegex(ValueError, code):
                     replace(registry, **overrides)
+
+    def _registry_contract(
+        self,
+    ) -> VoidProspectiveEvidenceManifestRegistryContract:
+        return build_void_prospective_evidence_manifest_registry_contract(
+            [
+                self._manifest_contract(),
+                self._disjoint_manifest(),
+                self._manifest_contract(),
+            ]
+        )
+
+    def test_void_manifest_registry_payload_round_trips(self) -> None:
+        registry = self._registry_contract()
+        parsed = (
+            parse_void_prospective_evidence_manifest_registry_payload(
+                registry.to_payload()
+            )
+        )
+        self.assertEqual(parsed, registry)
+        self.assertEqual(parsed.replayed_manifest_count, 1)
+        self.assertFalse(parsed.settlement_applied)
+        self.assertTrue(parsed.positions_remain_pending)
+        self.assertTrue(parsed.requires_owner_approval)
+        self.assertFalse(parsed.void_grading_enabled)
+        self.assertEqual(
+            parsed.void_support, VOID_SUPPORT_NOT_SUPPORTED
+        )
+        self.assertFalse(hasattr(parsed, "to_p40_outcome"))
+
+    def test_void_manifest_registry_payload_rejects_bad_shape(
+        self,
+    ) -> None:
+        payload = self._registry_contract().to_payload()
+        missing = dict(payload)
+        del missing["registry_digest"]
+        cases = [
+            (
+                dict(payload, settlement_status="VOID"),
+                "VOID_PROSPECTIVE_MANIFEST_REGISTRY_PAYLOAD_KEYS_FAIL_CLOSED",
+            ),
+            (
+                missing,
+                "VOID_PROSPECTIVE_MANIFEST_REGISTRY_PAYLOAD_KEYS_FAIL_CLOSED",
+            ),
+            (
+                dict(payload, schema_version="p44a.other.v1"),
+                "VOID_PROSPECTIVE_MANIFEST_REGISTRY_PAYLOAD_SCHEMA_FAIL_CLOSED",
+            ),
+            # JSON numbers must not coerce into decimal totals, and
+            # non-canonical decimal text is not the pinned form.
+            (
+                dict(payload, total_stake_units=5.5),
+                "VOID_PROSPECTIVE_MANIFEST_REGISTRY_PAYLOAD_TYPE_FAIL_CLOSED",
+            ),
+            (
+                dict(payload, total_stake_units="5.50"),
+                "VOID_PROSPECTIVE_MANIFEST_REGISTRY_PAYLOAD_NONCANONICAL_FAIL_CLOSED",
+            ),
+            (
+                dict(
+                    payload,
+                    manifest_evidence_digests=tuple(
+                        payload["manifest_evidence_digests"]
+                    ),
+                ),
+                "VOID_PROSPECTIVE_MANIFEST_REGISTRY_PAYLOAD_TYPE_FAIL_CLOSED",
+            ),
+            (
+                dict(payload, prediction_row_ids=["a" * 64, 1]),
+                "VOID_PROSPECTIVE_MANIFEST_REGISTRY_PAYLOAD_TYPE_FAIL_CLOSED",
+            ),
+        ]
+        for bad, code in cases:
+            with self.subTest(code=code):
+                with self.assertRaisesRegex(RuntimeError, code):
+                    parse_void_prospective_evidence_manifest_registry_payload(
+                        bad
+                    )
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "VOID_PROSPECTIVE_MANIFEST_REGISTRY_PAYLOAD_INVALID_FAIL_CLOSED",
+        ):
+            parse_void_prospective_evidence_manifest_registry_payload(
+                "registry"  # type: ignore[arg-type]
+            )
+
+    def test_void_manifest_registry_payload_rejects_tampered(
+        self,
+    ) -> None:
+        payload = self._registry_contract().to_payload()
+        for overrides, code in (
+            (
+                {"settlement_applied": True},
+                "VOID_PROSPECTIVE_MANIFEST_REGISTRY_NOT_SETTLED_FAIL_CLOSED",
+            ),
+            (
+                {"positions_remain_pending": False},
+                "VOID_PROSPECTIVE_MANIFEST_REGISTRY_NOT_SETTLED_FAIL_CLOSED",
+            ),
+            (
+                {"void_grading_enabled": True},
+                "VOID_PROSPECTIVE_MANIFEST_REGISTRY_DISCLOSURE_FAIL_CLOSED",
+            ),
+            (
+                {"void_support": "SUPPORTED"},
+                "VOID_PROSPECTIVE_MANIFEST_REGISTRY_DISCLOSURE_FAIL_CLOSED",
+            ),
+            (
+                {"manifest_schema_version": "p44a.other.v1"},
+                "VOID_PROSPECTIVE_MANIFEST_REGISTRY_SCHEMA_FAIL_CLOSED",
+            ),
+            (
+                {"manifest_count": 1},
+                "VOID_PROSPECTIVE_MANIFEST_REGISTRY_SCOPE_FAIL_CLOSED",
+            ),
+            (
+                {"manifest_count": True},
+                "VOID_PROSPECTIVE_MANIFEST_REGISTRY_SCOPE_FAIL_CLOSED",
+            ),
+            (
+                {"replayed_manifest_count": -1},
+                "VOID_PROSPECTIVE_MANIFEST_REGISTRY_SCOPE_FAIL_CLOSED",
+            ),
+            (
+                {
+                    "prediction_row_ids": list(
+                        reversed(payload["prediction_row_ids"])
+                    )
+                },
+                "VOID_PROSPECTIVE_MANIFEST_REGISTRY_SCOPE_FAIL_CLOSED",
+            ),
+            (
+                {"total_net_paper_units": "1"},
+                "VOID_PROSPECTIVE_MANIFEST_REGISTRY_ECONOMICS_FAIL_CLOSED",
+            ),
+            # Swapping totals while keeping economics consistent,
+            # or dropping the replay, still breaks the digest.
+            (
+                {
+                    "total_stake_units": "9",
+                    "total_returned_stake_units": "9",
+                },
+                "VOID_PROSPECTIVE_MANIFEST_REGISTRY_DIGEST_FAIL_CLOSED",
+            ),
+            (
+                {"replayed_manifest_count": 0},
+                "VOID_PROSPECTIVE_MANIFEST_REGISTRY_DIGEST_FAIL_CLOSED",
+            ),
+            (
+                {"registry_digest": "0" * 64},
+                "VOID_PROSPECTIVE_MANIFEST_REGISTRY_DIGEST_FAIL_CLOSED",
+            ),
+        ):
+            with self.subTest(code=code, overrides=overrides):
+                with self.assertRaisesRegex(ValueError, code):
+                    parse_void_prospective_evidence_manifest_registry_payload(
+                        dict(payload, **overrides)
+                    )
 
 
 if __name__ == "__main__":
