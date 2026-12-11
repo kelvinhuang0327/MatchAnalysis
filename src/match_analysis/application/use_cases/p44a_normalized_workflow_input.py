@@ -52,6 +52,9 @@ P44A_VOID_PROSPECTIVE_EVALUATION_SCHEMA = (
 P44A_VOID_PROSPECTIVE_EVALUATION_SUMMARY_SCHEMA = (
     "p44a.void_prospective_evaluation_summary_contract.v1"
 )
+P44A_VOID_PROSPECTIVE_SCOPE_COVERAGE_SCHEMA = (
+    "p44a.void_prospective_scope_coverage_contract.v1"
+)
 # Prospective evaluation is shadow-only evidence for a future owner
 # decision: it reports what VOID grading would do if activated, while
 # applying no settlement and leaving the position pending.
@@ -1640,6 +1643,166 @@ def build_void_prospective_evaluation_summary_contract(
     )
 
 
+@dataclass(frozen=True, slots=True)
+class VoidProspectiveScopeCoverageContract:
+    """Exact scope-coverage evidence for shadow VOID summary (Phase 13).
+
+    Binds a prospective summary to the explicitly enumerated set of
+    positions an owner review claims to cover, so shadow evidence
+    cannot silently omit a pending position or include one outside
+    the declared scope: coverage is exact or it fails closed. It
+    applies no settlement: ``settlement_applied`` is false, every
+    position remains pending, ``void_grading_enabled`` is false, and
+    owner approval is still required. No settlement path consumes
+    this contract, and it has no settlement projection.
+    """
+
+    prediction_row_ids: tuple[str, ...]
+    void_identity_ids: tuple[str, ...]
+    would_be_void_count: int
+    missing_prediction_row_ids: tuple[str, ...]
+    unexpected_prediction_row_ids: tuple[str, ...]
+    scope_complete: bool
+    void_support: str
+    void_grading_enabled: bool
+    evaluation_mode: str
+    prospective_outcome: str
+    settlement_applied: bool
+    positions_remain_pending: bool
+    requires_owner_approval: bool
+
+    def __post_init__(self) -> None:
+        for field_name in ("prediction_row_ids", "void_identity_ids"):
+            ids = getattr(self, field_name)
+            if (
+                not isinstance(ids, tuple)
+                or not ids
+                or tuple(sorted(set(ids))) != ids
+            ):
+                raise ValueError(
+                    "VOID_PROSPECTIVE_COVERAGE_SCOPE_FAIL_CLOSED "
+                    f"{field_name} must be a non-empty, sorted, "
+                    "duplicate-free tuple enumerating the scope"
+                )
+            for value in ids:
+                _sha(value, field_name=field_name)
+        if (
+            isinstance(self.would_be_void_count, bool)
+            or not isinstance(self.would_be_void_count, int)
+            or self.would_be_void_count != len(self.void_identity_ids)
+            or len(self.prediction_row_ids) != len(self.void_identity_ids)
+            or self.missing_prediction_row_ids != ()
+            or self.unexpected_prediction_row_ids != ()
+            or self.scope_complete is not True
+        ):
+            raise ValueError(
+                "VOID_PROSPECTIVE_COVERAGE_INCOMPLETE_FAIL_CLOSED "
+                "prospective scope coverage must be exact: no missing "
+                "or unexpected positions"
+            )
+        if (
+            self.void_support != VOID_SUPPORT_NOT_SUPPORTED
+            or self.void_grading_enabled is not False
+        ):
+            raise ValueError(
+                "VOID_PROSPECTIVE_COVERAGE_DISCLOSURE_FAIL_CLOSED "
+                "prospective coverage must disclose VOID grading as "
+                "not supported and not enabled"
+            )
+        if (
+            self.evaluation_mode != VOID_PROSPECTIVE_EVALUATION_MODE
+            or self.prospective_outcome != VOID_PROSPECTIVE_OUTCOME
+            or self.settlement_applied is not False
+            or self.positions_remain_pending is not True
+            or self.requires_owner_approval is not True
+        ):
+            raise ValueError(
+                "VOID_PROSPECTIVE_COVERAGE_NOT_SETTLED_FAIL_CLOSED "
+                "prospective coverage is shadow-only: it applies no "
+                "settlement, positions remain pending, and owner "
+                "approval is still required for activation"
+            )
+
+    def to_payload(self) -> dict[str, Any]:
+        return {
+            "schema_version": P44A_VOID_PROSPECTIVE_SCOPE_COVERAGE_SCHEMA,
+            "prediction_row_ids": list(self.prediction_row_ids),
+            "void_identity_ids": list(self.void_identity_ids),
+            "would_be_void_count": self.would_be_void_count,
+            "missing_prediction_row_ids": list(
+                self.missing_prediction_row_ids
+            ),
+            "unexpected_prediction_row_ids": list(
+                self.unexpected_prediction_row_ids
+            ),
+            "scope_complete": self.scope_complete,
+            "void_support": self.void_support,
+            "void_grading_enabled": self.void_grading_enabled,
+            "evaluation_mode": self.evaluation_mode,
+            "prospective_outcome": self.prospective_outcome,
+            "settlement_applied": self.settlement_applied,
+            "positions_remain_pending": self.positions_remain_pending,
+            "requires_owner_approval": self.requires_owner_approval,
+        }
+
+
+def build_void_prospective_scope_coverage_contract(
+    summary: VoidProspectiveEvaluationSummaryContract,
+    expected_prediction_row_ids: Sequence[str],
+) -> VoidProspectiveScopeCoverageContract:
+    """Prove a shadow summary covers exactly its declared scope.
+
+    The summary is re-validated and the expected scope must be a
+    non-empty, duplicate-free enumeration. Any position missing from
+    the summary, or present in it but outside the declared scope,
+    is rejected fail-closed rather than reported as partial
+    evidence an owner could mistake for complete coverage. This
+    grades and settles nothing; positions remain pending.
+    """
+    if not isinstance(summary, VoidProspectiveEvaluationSummaryContract):
+        raise RuntimeError(
+            "VOID_PROSPECTIVE_COVERAGE_INVALID_SUMMARY_FAIL_CLOSED"
+        )
+    summary = replace(summary)
+    if isinstance(expected_prediction_row_ids, (str, bytes)) or not (
+        expected_prediction_row_ids
+    ):
+        raise RuntimeError(
+            "VOID_PROSPECTIVE_COVERAGE_EMPTY_SCOPE_FAIL_CLOSED"
+        )
+    expected = tuple(expected_prediction_row_ids)
+    for value in expected:
+        _sha(value, field_name="expected_prediction_row_ids")
+    if len(set(expected)) != len(expected):
+        raise RuntimeError(
+            "VOID_PROSPECTIVE_COVERAGE_DUPLICATE_SCOPE_FAIL_CLOSED"
+        )
+    missing = tuple(sorted(set(expected) - set(summary.prediction_row_ids)))
+    unexpected = tuple(
+        sorted(set(summary.prediction_row_ids) - set(expected))
+    )
+    if missing or unexpected:
+        raise RuntimeError(
+            "VOID_PROSPECTIVE_COVERAGE_INCOMPLETE_FAIL_CLOSED "
+            f"missing={list(missing)} unexpected={list(unexpected)}"
+        )
+    return VoidProspectiveScopeCoverageContract(
+        prediction_row_ids=summary.prediction_row_ids,
+        void_identity_ids=summary.void_identity_ids,
+        would_be_void_count=summary.would_be_void_count,
+        missing_prediction_row_ids=(),
+        unexpected_prediction_row_ids=(),
+        scope_complete=True,
+        void_support=VOID_SUPPORT_NOT_SUPPORTED,
+        void_grading_enabled=False,
+        evaluation_mode=VOID_PROSPECTIVE_EVALUATION_MODE,
+        prospective_outcome=VOID_PROSPECTIVE_OUTCOME,
+        settlement_applied=False,
+        positions_remain_pending=True,
+        requires_owner_approval=True,
+    )
+
+
 def load_normalized_result_input(path: str | Path) -> tuple[NormalizedResultRecord, ...]:
     """Load independent final-result observations from JSONL."""
 
@@ -1702,18 +1865,29 @@ __all__ = (
     "P44A_VOID_DISCLOSURE_SCHEMA",
     "P44A_VOID_GRADING_ECONOMICS_SCHEMA",
     "P44A_VOID_IDENTITY_IDEMPOTENCY_SCHEMA",
+    "P44A_VOID_PROSPECTIVE_EVALUATION_SCHEMA",
+    "P44A_VOID_PROSPECTIVE_EVALUATION_SUMMARY_SCHEMA",
+    "P44A_VOID_PROSPECTIVE_SCOPE_COVERAGE_SCHEMA",
     "TERMINAL_NON_PLAYED_STATUS",
     "VOID_CONFLICT_POLICY",
     "VOID_DISCLOSURE_CHANGE_POLICY",
+    "VOID_PROSPECTIVE_EVALUATION_MODE",
+    "VOID_PROSPECTIVE_OUTCOME",
     "VOID_REPLAY_POLICY",
     "VOID_SUPPORT_NOT_SUPPORTED",
     "VOID_TERMINAL_REASONS",
     "VoidDisclosureContract",
     "VoidGradingEconomicsContract",
     "VoidIdentityIdempotencyContract",
+    "VoidProspectiveEvaluationContract",
+    "VoidProspectiveEvaluationSummaryContract",
+    "VoidProspectiveScopeCoverageContract",
     "build_void_disclosure_contract",
     "build_void_grading_economics_contract",
     "build_void_identity_idempotency_contract",
+    "build_void_prospective_evaluation_contract",
+    "build_void_prospective_evaluation_summary_contract",
+    "build_void_prospective_scope_coverage_contract",
     "classify_void_identity_replay",
     "load_normalized_pregame_input",
     "load_normalized_result_input",

@@ -6,7 +6,8 @@ grading/economics contract, Phase 8 the identity/idempotency
 contract, Phase 9 the disclosure contract, Phase 10 the
 not-approved activation decision-record template, and Phase 11 the
 prospective (shadow) evaluation contract, and Phase 12 the
-prospective evaluation summary contract; none is consumed by
+prospective evaluation summary contract, and Phase 13 the
+prospective scope-coverage contract; none is consumed by
 any settlement path. These tests lock the fail-closed behavior so
 enabling VOID grading must change them deliberately, together with a
 decision record.
@@ -29,6 +30,7 @@ from match_analysis.application.use_cases.p44a_normalized_workflow_input import 
     P44A_VOID_IDENTITY_IDEMPOTENCY_SCHEMA,
     P44A_VOID_PROSPECTIVE_EVALUATION_SCHEMA,
     P44A_VOID_PROSPECTIVE_EVALUATION_SUMMARY_SCHEMA,
+    P44A_VOID_PROSPECTIVE_SCOPE_COVERAGE_SCHEMA,
     TERMINAL_NON_PLAYED_STATUS,
     VOID_CONFLICT_POLICY,
     VOID_DISCLOSURE_CHANGE_POLICY,
@@ -42,11 +44,13 @@ from match_analysis.application.use_cases.p44a_normalized_workflow_input import 
     VoidIdentityIdempotencyContract,
     VoidProspectiveEvaluationContract,
     VoidProspectiveEvaluationSummaryContract,
+    VoidProspectiveScopeCoverageContract,
     build_void_disclosure_contract,
     build_void_grading_economics_contract,
     build_void_identity_idempotency_contract,
     build_void_prospective_evaluation_contract,
     build_void_prospective_evaluation_summary_contract,
+    build_void_prospective_scope_coverage_contract,
     classify_void_identity_replay,
     parse_normalized_result_payload,
     parse_normalized_void_authority_payload,
@@ -544,6 +548,7 @@ class VoidSettlementContractTests(unittest.TestCase):
             "p44a.void_disclosure_contract.v1",
             "p44a.void_prospective_evaluation_contract.v1",
             "p44a.void_prospective_evaluation_summary_contract.v1",
+            "p44a.void_prospective_scope_coverage_contract.v1",
         ):
             with self.subTest(required=required):
                 self.assertIn(required, text)
@@ -599,7 +604,6 @@ class VoidSettlementContractTests(unittest.TestCase):
         self.assertEqual(
             payload["schema_version"],
             P44A_VOID_PROSPECTIVE_EVALUATION_SCHEMA,
-    P44A_VOID_PROSPECTIVE_EVALUATION_SUMMARY_SCHEMA,
         )
         self.assertEqual(payload["settlement_applied"], False)
         self.assertEqual(payload["position_remains_pending"], True)
@@ -838,6 +842,144 @@ class VoidSettlementContractTests(unittest.TestCase):
             with self.subTest(code=code, overrides=overrides):
                 with self.assertRaisesRegex(ValueError, code):
                     replace(summary, **overrides)
+
+    def _summary_contract(
+        self,
+    ) -> VoidProspectiveEvaluationSummaryContract:
+        return build_void_prospective_evaluation_summary_contract(
+            [
+                self._prospective_contract(),
+                self._prospective_contract(
+                    prediction_row_id="b" * 64,
+                    provider_game_id="fixture-game-2",
+                    stake_units="2.5",
+                ),
+            ]
+        )
+
+    def test_void_prospective_coverage_proves_exact_scope(self) -> None:
+        summary = self._summary_contract()
+        # Declared scope order does not matter; coverage is exact.
+        coverage = build_void_prospective_scope_coverage_contract(
+            summary, ["b" * 64, "a" * 64]
+        )
+        self.assertIsInstance(
+            coverage, VoidProspectiveScopeCoverageContract
+        )
+        self.assertTrue(coverage.scope_complete)
+        self.assertEqual(coverage.missing_prediction_row_ids, ())
+        self.assertEqual(coverage.unexpected_prediction_row_ids, ())
+        self.assertEqual(
+            coverage.prediction_row_ids, summary.prediction_row_ids
+        )
+        self.assertEqual(
+            coverage.void_identity_ids, summary.void_identity_ids
+        )
+        self.assertEqual(coverage.would_be_void_count, 2)
+        # Shadow evidence only: nothing settled, positions pending,
+        # grading disabled, owner approval still required.
+        self.assertFalse(coverage.settlement_applied)
+        self.assertTrue(coverage.positions_remain_pending)
+        self.assertTrue(coverage.requires_owner_approval)
+        self.assertFalse(coverage.void_grading_enabled)
+        self.assertEqual(
+            coverage.void_support, VOID_SUPPORT_NOT_SUPPORTED
+        )
+        self.assertFalse(hasattr(coverage, "to_p40_outcome"))
+        payload = coverage.to_payload()
+        self.assertEqual(
+            payload["schema_version"],
+            P44A_VOID_PROSPECTIVE_SCOPE_COVERAGE_SCHEMA,
+        )
+        self.assertEqual(payload["scope_complete"], True)
+        self.assertEqual(payload["settlement_applied"], False)
+
+    def test_void_prospective_coverage_rejects_inexact_scope(self) -> None:
+        summary = self._summary_contract()
+        # A pending position omitted from shadow evidence, or one
+        # included outside the declared scope, fails closed instead
+        # of passing as partial coverage.
+        for expected in (
+            ["a" * 64],
+            ["a" * 64, "b" * 64, "c" * 64],
+            ["c" * 64, "d" * 64],
+        ):
+            with self.subTest(expected=expected):
+                with self.assertRaisesRegex(
+                    RuntimeError,
+                    "VOID_PROSPECTIVE_COVERAGE_INCOMPLETE_FAIL_CLOSED",
+                ):
+                    build_void_prospective_scope_coverage_contract(
+                        summary, expected
+                    )
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "VOID_PROSPECTIVE_COVERAGE_EMPTY_SCOPE_FAIL_CLOSED",
+        ):
+            build_void_prospective_scope_coverage_contract(summary, [])
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "VOID_PROSPECTIVE_COVERAGE_DUPLICATE_SCOPE_FAIL_CLOSED",
+        ):
+            build_void_prospective_scope_coverage_contract(
+                summary, ["a" * 64, "a" * 64, "b" * 64]
+            )
+        with self.assertRaises(ValueError):
+            build_void_prospective_scope_coverage_contract(
+                summary, ["not-a-sha", "b" * 64]
+            )
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "VOID_PROSPECTIVE_COVERAGE_INVALID_SUMMARY_FAIL_CLOSED",
+        ):
+            build_void_prospective_scope_coverage_contract(
+                _void_authority_payload(),  # type: ignore[arg-type]
+                ["a" * 64, "b" * 64],
+            )
+
+    def test_void_prospective_coverage_rejects_settled_claims(
+        self,
+    ) -> None:
+        coverage = build_void_prospective_scope_coverage_contract(
+            self._summary_contract(), ["a" * 64, "b" * 64]
+        )
+        for overrides, code in (
+            (
+                {"settlement_applied": True},
+                "VOID_PROSPECTIVE_COVERAGE_NOT_SETTLED_FAIL_CLOSED",
+            ),
+            (
+                {"positions_remain_pending": False},
+                "VOID_PROSPECTIVE_COVERAGE_NOT_SETTLED_FAIL_CLOSED",
+            ),
+            (
+                {"requires_owner_approval": False},
+                "VOID_PROSPECTIVE_COVERAGE_NOT_SETTLED_FAIL_CLOSED",
+            ),
+            (
+                {"void_grading_enabled": True},
+                "VOID_PROSPECTIVE_COVERAGE_DISCLOSURE_FAIL_CLOSED",
+            ),
+            (
+                {"void_support": "SUPPORTED"},
+                "VOID_PROSPECTIVE_COVERAGE_DISCLOSURE_FAIL_CLOSED",
+            ),
+            (
+                {"scope_complete": False},
+                "VOID_PROSPECTIVE_COVERAGE_INCOMPLETE_FAIL_CLOSED",
+            ),
+            (
+                {"missing_prediction_row_ids": ("c" * 64,)},
+                "VOID_PROSPECTIVE_COVERAGE_INCOMPLETE_FAIL_CLOSED",
+            ),
+            (
+                {"would_be_void_count": 1},
+                "VOID_PROSPECTIVE_COVERAGE_INCOMPLETE_FAIL_CLOSED",
+            ),
+        ):
+            with self.subTest(code=code, overrides=overrides):
+                with self.assertRaisesRegex(ValueError, code):
+                    replace(coverage, **overrides)
 
 
 if __name__ == "__main__":
