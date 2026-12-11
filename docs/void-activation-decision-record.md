@@ -67,7 +67,8 @@ before activation; an unchecked or `TBD` item blocks activation.
   fail-closed rather than replacing reviewed evidence), accumulated
   as `p44a.void_prospective_evidence_manifest_registry_contract.v1`
   (pairwise-disjoint manifests pinned under one registry digest,
-  exact re-submissions counted once), are attached
+  exact re-submissions counted once), re-validated on re-read by
+  its strict registry payload parser, are attached
   for owner review; they applied
   no settlement and left positions pending: TBD.
 - [ ] Wiring: the settlement path that will consume the contracts, its
