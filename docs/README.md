@@ -13,3 +13,4 @@
 - Requires Python >= 3.14 (verified with 3.14.4).
 - No scheduler, database, frontend, model training, automatic promotion,
   Run Line support, or Kelly sizing.
+- [VOID settlement design (not yet implemented)](void-settlement-design.md)
