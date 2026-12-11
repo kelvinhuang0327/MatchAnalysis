@@ -50,7 +50,16 @@ replay/conflict classification
 re-submitted evidence is an idempotent replay, a disjoint scope is
 distinct evidence, and different evidence overlapping a frozen
 scope is rejected fail-closed instead of replacing what an owner
-reviewed; it settles nothing.
+reviewed; it settles nothing. Phase 17 adds a prospective evidence
+manifest registry contract
+(`VoidProspectiveEvidenceManifestRegistryContract` /
+`build_void_prospective_evidence_manifest_registry_contract`, schema
+`p44a.void_prospective_evidence_manifest_registry_contract.v1`)
+pinning a set of frozen manifests as one tamper-evident record:
+distinct manifests must be pairwise scope-disjoint, exact
+re-submissions count once as `replayed_manifest_count`, and one
+`registry_digest` binds the sorted manifest evidence digests to the
+union scope and totals; it settles nothing.
 
 ## Current state
 
@@ -137,6 +146,17 @@ reviewed; it settles nothing.
   `settlement_applied` is false, every position remains pending,
   grading stays disabled, and owner approval is still required. No
   settlement path consumes it, so it grades and settles nothing.
+- A registry of frozen manifests now pins accumulated owner-review
+  evidence as one record (empty registry rejected, every manifest
+  re-validated): identical manifests count once with the replay
+  reported, distinct manifests must cover pairwise disjoint scopes
+  so overlapping different evidence is rejected fail-closed instead
+  of double-counting a position, input order does not matter, and
+  the `registry_digest` binds the manifest digests to the union
+  scope and totals. `settlement_applied` is false, every position
+  remains pending, grading stays disabled, and owner approval is
+  still required. No settlement path consumes it, so it grades and
+  settles nothing.
 - Paper positions only; nothing here submits or supports real bets.
 
 ## Design for future VOID support
@@ -186,7 +206,10 @@ pairings, tampered totals/digests, and settled claims, the manifest
 payload parser pins round-trip re-validation and rejects bad shape,
 non-canonical decimals, and tampered or settled payloads, the manifest
 replay classifier pins idempotent identical replay, distinct disjoint
-evidence, and overlapping-scope conflict rejection, the disclosure contract pins the not-supported
+evidence, and overlapping-scope conflict rejection, the manifest
+registry contract pins pairwise-disjoint accumulation, replay
+counting, order-independent registry digest, and rejects empty,
+invalid, conflicting, tampered, and settled registries, the disclosure contract pins the not-supported
 `void_support` marker,
 disabled grading, and the change-only-with-grading policy, rejects
 claiming support or enabled grading, and keeps the marker in sync

@@ -58,6 +58,9 @@ P44A_VOID_PROSPECTIVE_SCOPE_COVERAGE_SCHEMA = (
 P44A_VOID_PROSPECTIVE_EVIDENCE_MANIFEST_SCHEMA = (
     "p44a.void_prospective_evidence_manifest_contract.v1"
 )
+P44A_VOID_PROSPECTIVE_EVIDENCE_MANIFEST_REGISTRY_SCHEMA = (
+    "p44a.void_prospective_evidence_manifest_registry_contract.v1"
+)
 # Prospective evaluation is shadow-only evidence for a future owner
 # decision: it reports what VOID grading would do if activated, while
 # applying no settlement and leaving the position pending.
@@ -2242,6 +2245,335 @@ def classify_void_prospective_evidence_manifest_replay(
     return "DISTINCT_EVIDENCE"
 
 
+def _void_manifest_registry_digest(
+    core_payload: Mapping[str, Any],
+) -> str:
+    canonical = json.dumps(
+        dict(core_payload), sort_keys=True, separators=(",", ":")
+    )
+    return sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _void_manifest_registry_core_payload(
+    fields: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Canonical registry payload the digest binds (sans digest)."""
+    return {
+        "schema_version": (
+            P44A_VOID_PROSPECTIVE_EVIDENCE_MANIFEST_REGISTRY_SCHEMA
+        ),
+        "manifest_schema_version": fields["manifest_schema_version"],
+        "manifest_evidence_digests": list(
+            fields["manifest_evidence_digests"]
+        ),
+        "manifest_count": fields["manifest_count"],
+        "replayed_manifest_count": fields["replayed_manifest_count"],
+        "prediction_row_ids": list(fields["prediction_row_ids"]),
+        "void_identity_ids": list(fields["void_identity_ids"]),
+        "would_be_void_count": fields["would_be_void_count"],
+        "total_stake_units": _void_decimal_text(
+            fields["total_stake_units"]
+        ),
+        "total_returned_stake_units": _void_decimal_text(
+            fields["total_returned_stake_units"]
+        ),
+        "total_net_paper_units": _void_decimal_text(
+            fields["total_net_paper_units"]
+        ),
+        "total_paper_cost_units": _void_decimal_text(
+            fields["total_paper_cost_units"]
+        ),
+        "void_support": fields["void_support"],
+        "void_grading_enabled": fields["void_grading_enabled"],
+        "evaluation_mode": fields["evaluation_mode"],
+        "prospective_outcome": fields["prospective_outcome"],
+        "settlement_applied": fields["settlement_applied"],
+        "positions_remain_pending": fields["positions_remain_pending"],
+        "requires_owner_approval": fields["requires_owner_approval"],
+    }
+
+
+@dataclass(frozen=True, slots=True)
+class VoidProspectiveEvidenceManifestRegistryContract:
+    """Registry of frozen shadow VOID evidence manifests (Phase 17).
+
+    Owner review may accumulate several evidence manifests (e.g. one
+    per enumerated scope). The registry pins that set as one
+    tamper-evident record: distinct manifests must cover pairwise
+    disjoint scopes (Phase 16 classification), exact re-submissions
+    count once and are reported as ``replayed_manifest_count``, and
+    ``registry_digest`` binds the sorted manifest evidence digests
+    to the union scope and totals, so no manifest, position, or
+    total can be swapped after the fact without the digest
+    mismatching. It applies no settlement: ``settlement_applied``
+    is false, every position remains pending,
+    ``void_grading_enabled`` is false, and owner approval is still
+    required. No settlement path consumes this contract, and it has
+    no settlement projection.
+    """
+
+    manifest_evidence_digests: tuple[str, ...]
+    manifest_count: int
+    replayed_manifest_count: int
+    prediction_row_ids: tuple[str, ...]
+    void_identity_ids: tuple[str, ...]
+    would_be_void_count: int
+    total_stake_units: Decimal
+    total_returned_stake_units: Decimal
+    total_net_paper_units: Decimal
+    total_paper_cost_units: Decimal
+    manifest_schema_version: str
+    registry_digest: str
+    void_support: str
+    void_grading_enabled: bool
+    evaluation_mode: str
+    prospective_outcome: str
+    settlement_applied: bool
+    positions_remain_pending: bool
+    requires_owner_approval: bool
+
+    def __post_init__(self) -> None:
+        for field_name in (
+            "manifest_evidence_digests",
+            "prediction_row_ids",
+            "void_identity_ids",
+        ):
+            ids = getattr(self, field_name)
+            if (
+                not isinstance(ids, tuple)
+                or not ids
+                or tuple(sorted(set(ids))) != ids
+            ):
+                raise ValueError(
+                    "VOID_PROSPECTIVE_MANIFEST_REGISTRY_SCOPE_FAIL_CLOSED "
+                    f"{field_name} must be a non-empty, sorted, "
+                    "duplicate-free tuple enumerating the registry"
+                )
+            for value in ids:
+                _sha(value, field_name=field_name)
+        if (
+            isinstance(self.manifest_count, bool)
+            or not isinstance(self.manifest_count, int)
+            or self.manifest_count != len(self.manifest_evidence_digests)
+            or isinstance(self.replayed_manifest_count, bool)
+            or not isinstance(self.replayed_manifest_count, int)
+            or self.replayed_manifest_count < 0
+            or isinstance(self.would_be_void_count, bool)
+            or not isinstance(self.would_be_void_count, int)
+            or self.would_be_void_count != len(self.void_identity_ids)
+            or len(self.prediction_row_ids) != len(self.void_identity_ids)
+            or self.would_be_void_count < self.manifest_count
+        ):
+            raise ValueError(
+                "VOID_PROSPECTIVE_MANIFEST_REGISTRY_SCOPE_FAIL_CLOSED "
+                "registry counts must match the enumerated manifests "
+                "and union scope"
+            )
+        for field_name in (
+            "total_stake_units",
+            "total_returned_stake_units",
+            "total_net_paper_units",
+            "total_paper_cost_units",
+        ):
+            value = getattr(self, field_name)
+            if isinstance(value, bool):
+                raise ValueError(f"{field_name} must be a finite decimal")
+            object.__setattr__(
+                self, field_name, _decimal(value, field_name=field_name)
+            )
+        if self.total_stake_units <= 0 or (
+            self.total_returned_stake_units != self.total_stake_units
+        ) or self.total_net_paper_units != 0 or (
+            self.total_paper_cost_units != 0
+        ):
+            raise ValueError(
+                "VOID_PROSPECTIVE_MANIFEST_REGISTRY_ECONOMICS_FAIL_CLOSED "
+                "prospective VOID registry must return the full "
+                "positive total stake at net/cost zero"
+            )
+        if (
+            self.manifest_schema_version
+            != P44A_VOID_PROSPECTIVE_EVIDENCE_MANIFEST_SCHEMA
+        ):
+            raise ValueError(
+                "VOID_PROSPECTIVE_MANIFEST_REGISTRY_SCHEMA_FAIL_CLOSED "
+                "registry must bind the pinned manifest schema version"
+            )
+        if (
+            self.void_support != VOID_SUPPORT_NOT_SUPPORTED
+            or self.void_grading_enabled is not False
+        ):
+            raise ValueError(
+                "VOID_PROSPECTIVE_MANIFEST_REGISTRY_DISCLOSURE_FAIL_CLOSED "
+                "prospective registry must disclose VOID grading as "
+                "not supported and not enabled"
+            )
+        if (
+            self.evaluation_mode != VOID_PROSPECTIVE_EVALUATION_MODE
+            or self.prospective_outcome != VOID_PROSPECTIVE_OUTCOME
+            or self.settlement_applied is not False
+            or self.positions_remain_pending is not True
+            or self.requires_owner_approval is not True
+        ):
+            raise ValueError(
+                "VOID_PROSPECTIVE_MANIFEST_REGISTRY_NOT_SETTLED_FAIL_CLOSED "
+                "prospective registry is shadow-only: it applies no "
+                "settlement, positions remain pending, and owner "
+                "approval is still required for activation"
+            )
+        _sha(self.registry_digest, field_name="registry_digest")
+        if self.registry_digest != _void_manifest_registry_digest(
+            self._core_payload()
+        ):
+            raise ValueError(
+                "VOID_PROSPECTIVE_MANIFEST_REGISTRY_DIGEST_FAIL_CLOSED "
+                "registry_digest does not match the bound manifests, "
+                "union scope, and totals"
+            )
+
+    def _core_payload(self) -> dict[str, Any]:
+        return _void_manifest_registry_core_payload(
+            {
+                name: getattr(self, name)
+                for name in (
+                    "manifest_schema_version",
+                    "manifest_evidence_digests",
+                    "manifest_count",
+                    "replayed_manifest_count",
+                    "prediction_row_ids",
+                    "void_identity_ids",
+                    "would_be_void_count",
+                    "total_stake_units",
+                    "total_returned_stake_units",
+                    "total_net_paper_units",
+                    "total_paper_cost_units",
+                    "void_support",
+                    "void_grading_enabled",
+                    "evaluation_mode",
+                    "prospective_outcome",
+                    "settlement_applied",
+                    "positions_remain_pending",
+                    "requires_owner_approval",
+                )
+            }
+        )
+
+    def to_payload(self) -> dict[str, Any]:
+        payload = self._core_payload()
+        payload["registry_digest"] = self.registry_digest
+        return payload
+
+
+def build_void_prospective_evidence_manifest_registry_contract(
+    manifests: Sequence[VoidProspectiveEvidenceManifestContract],
+) -> VoidProspectiveEvidenceManifestRegistryContract:
+    """Pin a set of frozen shadow VOID manifests as one registry.
+
+    Every manifest is re-validated first. Exact re-submissions of
+    the same evidence count once (reported as
+    ``replayed_manifest_count``); distinct manifests must be
+    pairwise scope-disjoint under Phase 16 classification, so
+    different evidence overlapping any frozen scope is rejected
+    fail-closed instead of double-counting or replacing reviewed
+    evidence. Input order does not matter: manifests are pinned in
+    sorted evidence-digest order. The registry grades and settles
+    nothing; positions remain pending and owner approval is still
+    required.
+    """
+    if isinstance(manifests, (str, bytes)) or not isinstance(
+        manifests, Sequence
+    ):
+        raise RuntimeError(
+            "VOID_PROSPECTIVE_MANIFEST_REGISTRY_INVALID_FAIL_CLOSED"
+        )
+    if not manifests:
+        raise RuntimeError(
+            "VOID_PROSPECTIVE_MANIFEST_REGISTRY_EMPTY_FAIL_CLOSED"
+        )
+    validated: list[VoidProspectiveEvidenceManifestContract] = []
+    for manifest in manifests:
+        if not isinstance(
+            manifest, VoidProspectiveEvidenceManifestContract
+        ):
+            raise RuntimeError(
+                "VOID_PROSPECTIVE_MANIFEST_REGISTRY_INVALID_FAIL_CLOSED"
+            )
+        validated.append(replace(manifest))
+    distinct: list[VoidProspectiveEvidenceManifestContract] = []
+    replayed = 0
+    for manifest in validated:
+        is_replay = False
+        for existing in distinct:
+            classification = (
+                classify_void_prospective_evidence_manifest_replay(
+                    existing, manifest
+                )
+            )
+            if classification == "IDEMPOTENT_REPLAY":
+                is_replay = True
+                break
+        if is_replay:
+            replayed += 1
+        else:
+            distinct.append(manifest)
+    distinct.sort(key=lambda item: item.evidence_digest)
+    fields: dict[str, Any] = {
+        "manifest_evidence_digests": tuple(
+            item.evidence_digest for item in distinct
+        ),
+        "manifest_count": len(distinct),
+        "replayed_manifest_count": replayed,
+        "prediction_row_ids": tuple(
+            sorted(
+                row_id
+                for item in distinct
+                for row_id in item.prediction_row_ids
+            )
+        ),
+        "void_identity_ids": tuple(
+            sorted(
+                identity_id
+                for item in distinct
+                for identity_id in item.void_identity_ids
+            )
+        ),
+        "would_be_void_count": sum(
+            item.would_be_void_count for item in distinct
+        ),
+        "total_stake_units": sum(
+            (item.total_stake_units for item in distinct), Decimal("0")
+        ),
+        "total_returned_stake_units": sum(
+            (item.total_returned_stake_units for item in distinct),
+            Decimal("0"),
+        ),
+        "total_net_paper_units": sum(
+            (item.total_net_paper_units for item in distinct),
+            Decimal("0"),
+        ),
+        "total_paper_cost_units": sum(
+            (item.total_paper_cost_units for item in distinct),
+            Decimal("0"),
+        ),
+        "manifest_schema_version": (
+            P44A_VOID_PROSPECTIVE_EVIDENCE_MANIFEST_SCHEMA
+        ),
+        "void_support": VOID_SUPPORT_NOT_SUPPORTED,
+        "void_grading_enabled": False,
+        "evaluation_mode": VOID_PROSPECTIVE_EVALUATION_MODE,
+        "prospective_outcome": VOID_PROSPECTIVE_OUTCOME,
+        "settlement_applied": False,
+        "positions_remain_pending": True,
+        "requires_owner_approval": True,
+    }
+    # Digest the same core payload the constructor re-checks, so a
+    # tampered registry cannot be constructed around swapped totals.
+    fields["registry_digest"] = _void_manifest_registry_digest(
+        _void_manifest_registry_core_payload(fields)
+    )
+    return VoidProspectiveEvidenceManifestRegistryContract(**fields)
+
+
 def load_normalized_result_input(path: str | Path) -> tuple[NormalizedResultRecord, ...]:
     """Load independent final-result observations from JSONL."""
 
@@ -2304,6 +2636,7 @@ __all__ = (
     "P44A_VOID_DISCLOSURE_SCHEMA",
     "P44A_VOID_GRADING_ECONOMICS_SCHEMA",
     "P44A_VOID_IDENTITY_IDEMPOTENCY_SCHEMA",
+    "P44A_VOID_PROSPECTIVE_EVIDENCE_MANIFEST_REGISTRY_SCHEMA",
     "P44A_VOID_PROSPECTIVE_EVIDENCE_MANIFEST_SCHEMA",
     "P44A_VOID_PROSPECTIVE_EVALUATION_SCHEMA",
     "P44A_VOID_PROSPECTIVE_EVALUATION_SUMMARY_SCHEMA",
@@ -2321,6 +2654,7 @@ __all__ = (
     "VoidIdentityIdempotencyContract",
     "VoidProspectiveEvaluationContract",
     "VoidProspectiveEvidenceManifestContract",
+    "VoidProspectiveEvidenceManifestRegistryContract",
     "VoidProspectiveEvaluationSummaryContract",
     "VoidProspectiveScopeCoverageContract",
     "build_void_disclosure_contract",
@@ -2328,6 +2662,7 @@ __all__ = (
     "build_void_identity_idempotency_contract",
     "build_void_prospective_evaluation_contract",
     "build_void_prospective_evidence_manifest_contract",
+    "build_void_prospective_evidence_manifest_registry_contract",
     "build_void_prospective_evaluation_summary_contract",
     "build_void_prospective_scope_coverage_contract",
     "classify_void_identity_replay",

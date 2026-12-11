@@ -9,8 +9,8 @@ prospective (shadow) evaluation contract, and Phase 12 the
 prospective evaluation summary contract, and Phase 13 the
 prospective scope-coverage contract, and Phase 14 the
 prospective evidence-manifest contract, Phase 15 its strict
-payload re-validation parser, and Phase 16 manifest replay/conflict
-classification; none is consumed by
+payload re-validation parser, Phase 16 manifest replay/conflict
+classification, and Phase 17 manifest registry; none is consumed by
 any settlement path. These tests lock the fail-closed behavior so
 enabling VOID grading must change them deliberately, together with a
 decision record.
@@ -31,6 +31,7 @@ from match_analysis.application.use_cases.p44a_normalized_workflow_input import 
     P44A_VOID_DISCLOSURE_SCHEMA,
     P44A_VOID_GRADING_ECONOMICS_SCHEMA,
     P44A_VOID_IDENTITY_IDEMPOTENCY_SCHEMA,
+    P44A_VOID_PROSPECTIVE_EVIDENCE_MANIFEST_REGISTRY_SCHEMA,
     P44A_VOID_PROSPECTIVE_EVIDENCE_MANIFEST_SCHEMA,
     P44A_VOID_PROSPECTIVE_EVALUATION_SCHEMA,
     P44A_VOID_PROSPECTIVE_EVALUATION_SUMMARY_SCHEMA,
@@ -48,6 +49,7 @@ from match_analysis.application.use_cases.p44a_normalized_workflow_input import 
     VoidIdentityIdempotencyContract,
     VoidProspectiveEvaluationContract,
     VoidProspectiveEvidenceManifestContract,
+    VoidProspectiveEvidenceManifestRegistryContract,
     VoidProspectiveEvaluationSummaryContract,
     VoidProspectiveScopeCoverageContract,
     build_void_disclosure_contract,
@@ -55,6 +57,7 @@ from match_analysis.application.use_cases.p44a_normalized_workflow_input import 
     build_void_identity_idempotency_contract,
     build_void_prospective_evaluation_contract,
     build_void_prospective_evidence_manifest_contract,
+    build_void_prospective_evidence_manifest_registry_contract,
     build_void_prospective_evaluation_summary_contract,
     build_void_prospective_scope_coverage_contract,
     classify_void_identity_replay,
@@ -1352,6 +1355,217 @@ class VoidSettlementContractTests(unittest.TestCase):
             classify_void_prospective_evidence_manifest_replay(
                 manifest, manifest
             )
+
+    def _disjoint_manifest(
+        self,
+    ) -> VoidProspectiveEvidenceManifestContract:
+        return self._manifest_for(
+            [
+                self._prospective_contract(
+                    prediction_row_id="c" * 64,
+                    provider_game_id="fixture-game-3",
+                    stake_units="2",
+                )
+            ]
+        )
+
+    def test_void_manifest_registry_pins_disjoint_manifests(
+        self,
+    ) -> None:
+        manifest = self._manifest_contract()
+        disjoint = self._disjoint_manifest()
+        registry = (
+            build_void_prospective_evidence_manifest_registry_contract(
+                [disjoint, manifest, self._manifest_contract()]
+            )
+        )
+        self.assertIsInstance(
+            registry, VoidProspectiveEvidenceManifestRegistryContract
+        )
+        # Exact re-submission counts once, reported as a replay.
+        self.assertEqual(registry.manifest_count, 2)
+        self.assertEqual(registry.replayed_manifest_count, 1)
+        self.assertEqual(
+            registry.manifest_evidence_digests,
+            tuple(
+                sorted(
+                    (manifest.evidence_digest, disjoint.evidence_digest)
+                )
+            ),
+        )
+        self.assertEqual(
+            registry.prediction_row_ids,
+            ("a" * 64, "b" * 64, "c" * 64),
+        )
+        self.assertEqual(registry.would_be_void_count, 3)
+        self.assertEqual(registry.total_stake_units, Decimal("5.5"))
+        self.assertEqual(
+            registry.total_returned_stake_units, Decimal("5.5")
+        )
+        self.assertEqual(registry.total_net_paper_units, Decimal("0"))
+        self.assertEqual(registry.total_paper_cost_units, Decimal("0"))
+        self.assertEqual(len(registry.registry_digest), 64)
+        # Input order does not matter: same set, same digest.
+        reordered = (
+            build_void_prospective_evidence_manifest_registry_contract(
+                [manifest, disjoint]
+            )
+        )
+        self.assertEqual(
+            reordered.manifest_evidence_digests,
+            registry.manifest_evidence_digests,
+        )
+        # Replay count is part of the pinned evidence, so a set
+        # recorded without the replay digests differently.
+        self.assertNotEqual(
+            reordered.registry_digest, registry.registry_digest
+        )
+        # Shadow evidence only: nothing settled, grading disabled.
+        self.assertFalse(registry.settlement_applied)
+        self.assertTrue(registry.positions_remain_pending)
+        self.assertTrue(registry.requires_owner_approval)
+        self.assertFalse(registry.void_grading_enabled)
+        self.assertEqual(
+            registry.void_support, VOID_SUPPORT_NOT_SUPPORTED
+        )
+        self.assertFalse(hasattr(registry, "to_p40_outcome"))
+        payload = registry.to_payload()
+        self.assertEqual(
+            payload["schema_version"],
+            P44A_VOID_PROSPECTIVE_EVIDENCE_MANIFEST_REGISTRY_SCHEMA,
+        )
+        self.assertEqual(
+            payload["manifest_schema_version"],
+            P44A_VOID_PROSPECTIVE_EVIDENCE_MANIFEST_SCHEMA,
+        )
+        self.assertEqual(payload["registry_digest"], registry.registry_digest)
+        self.assertEqual(payload["settlement_applied"], False)
+
+    def test_void_manifest_registry_rejects_conflicting_manifests(
+        self,
+    ) -> None:
+        manifest = self._manifest_contract()
+        disjoint = self._disjoint_manifest()
+        # Different evidence overlapping a frozen scope cannot join
+        # the registry, even alongside a disjoint manifest.
+        restated = self._manifest_for(
+            [
+                self._prospective_contract(stake_units="2"),
+                self._prospective_contract(
+                    prediction_row_id="b" * 64,
+                    provider_game_id="fixture-game-2",
+                    stake_units="2.5",
+                ),
+            ]
+        )
+        partial = self._manifest_for([self._prospective_contract()])
+        for manifests in (
+            [manifest, restated],
+            [disjoint, manifest, partial],
+            [partial, disjoint, manifest],
+        ):
+            with self.subTest(count=len(manifests)):
+                with self.assertRaisesRegex(
+                    RuntimeError,
+                    "VOID_PROSPECTIVE_MANIFEST_CONFLICT_FAIL_CLOSED",
+                ):
+                    build_void_prospective_evidence_manifest_registry_contract(
+                        manifests
+                    )
+
+    def test_void_manifest_registry_rejects_invalid_input(self) -> None:
+        manifest = self._manifest_contract()
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "VOID_PROSPECTIVE_MANIFEST_REGISTRY_EMPTY_FAIL_CLOSED",
+        ):
+            build_void_prospective_evidence_manifest_registry_contract([])
+        for bad in (
+            manifest.to_payload(),
+            [manifest.to_payload()],
+            "manifest",
+            None,
+        ):
+            with self.subTest(bad=type(bad).__name__):
+                with self.assertRaisesRegex(
+                    RuntimeError,
+                    "VOID_PROSPECTIVE_MANIFEST_REGISTRY_INVALID_FAIL_CLOSED",
+                ):
+                    build_void_prospective_evidence_manifest_registry_contract(
+                        bad  # type: ignore[arg-type]
+                    )
+        # A tampered settled manifest never enters the registry.
+        object.__setattr__(manifest, "settlement_applied", True)
+        with self.assertRaisesRegex(
+            ValueError,
+            "VOID_PROSPECTIVE_MANIFEST_NOT_SETTLED_FAIL_CLOSED",
+        ):
+            build_void_prospective_evidence_manifest_registry_contract(
+                [manifest]
+            )
+
+    def test_void_manifest_registry_rejects_tampered_or_settled(
+        self,
+    ) -> None:
+        registry = (
+            build_void_prospective_evidence_manifest_registry_contract(
+                [self._manifest_contract(), self._disjoint_manifest()]
+            )
+        )
+        for overrides, code in (
+            (
+                {"settlement_applied": True},
+                "VOID_PROSPECTIVE_MANIFEST_REGISTRY_NOT_SETTLED_FAIL_CLOSED",
+            ),
+            (
+                {"positions_remain_pending": False},
+                "VOID_PROSPECTIVE_MANIFEST_REGISTRY_NOT_SETTLED_FAIL_CLOSED",
+            ),
+            (
+                {"requires_owner_approval": False},
+                "VOID_PROSPECTIVE_MANIFEST_REGISTRY_NOT_SETTLED_FAIL_CLOSED",
+            ),
+            (
+                {"void_grading_enabled": True},
+                "VOID_PROSPECTIVE_MANIFEST_REGISTRY_DISCLOSURE_FAIL_CLOSED",
+            ),
+            (
+                {"void_support": "SUPPORTED"},
+                "VOID_PROSPECTIVE_MANIFEST_REGISTRY_DISCLOSURE_FAIL_CLOSED",
+            ),
+            (
+                {"manifest_schema_version": "p44a.other.v1"},
+                "VOID_PROSPECTIVE_MANIFEST_REGISTRY_SCHEMA_FAIL_CLOSED",
+            ),
+            (
+                {"total_net_paper_units": Decimal("1")},
+                "VOID_PROSPECTIVE_MANIFEST_REGISTRY_ECONOMICS_FAIL_CLOSED",
+            ),
+            (
+                {"manifest_count": 1},
+                "VOID_PROSPECTIVE_MANIFEST_REGISTRY_SCOPE_FAIL_CLOSED",
+            ),
+            (
+                {"replayed_manifest_count": -1},
+                "VOID_PROSPECTIVE_MANIFEST_REGISTRY_SCOPE_FAIL_CLOSED",
+            ),
+            (
+                {"registry_digest": "0" * 64},
+                "VOID_PROSPECTIVE_MANIFEST_REGISTRY_DIGEST_FAIL_CLOSED",
+            ),
+            # Swapping totals while keeping economics consistent
+            # still breaks the registry digest.
+            (
+                {
+                    "total_stake_units": Decimal("9"),
+                    "total_returned_stake_units": Decimal("9"),
+                },
+                "VOID_PROSPECTIVE_MANIFEST_REGISTRY_DIGEST_FAIL_CLOSED",
+            ),
+        ):
+            with self.subTest(code=code, overrides=overrides):
+                with self.assertRaisesRegex(ValueError, code):
+                    replace(registry, **overrides)
 
 
 if __name__ == "__main__":
