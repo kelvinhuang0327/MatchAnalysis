@@ -8,8 +8,9 @@ not-approved activation decision-record template, and Phase 11 the
 prospective (shadow) evaluation contract, and Phase 12 the
 prospective evaluation summary contract, and Phase 13 the
 prospective scope-coverage contract, and Phase 14 the
-prospective evidence-manifest contract, and Phase 15 its strict
-payload re-validation parser; none is consumed by
+prospective evidence-manifest contract, Phase 15 its strict
+payload re-validation parser, and Phase 16 manifest replay/conflict
+classification; none is consumed by
 any settlement path. These tests lock the fail-closed behavior so
 enabling VOID grading must change them deliberately, together with a
 decision record.
@@ -57,6 +58,7 @@ from match_analysis.application.use_cases.p44a_normalized_workflow_input import 
     build_void_prospective_evaluation_summary_contract,
     build_void_prospective_scope_coverage_contract,
     classify_void_identity_replay,
+    classify_void_prospective_evidence_manifest_replay,
     parse_normalized_result_payload,
     parse_normalized_void_authority_payload,
     parse_void_prospective_evidence_manifest_payload,
@@ -999,6 +1001,19 @@ class VoidSettlementContractTests(unittest.TestCase):
             summary, coverage
         )
 
+    def _manifest_for(
+        self, evaluations: list[VoidProspectiveEvaluationContract]
+    ) -> VoidProspectiveEvidenceManifestContract:
+        summary = build_void_prospective_evaluation_summary_contract(
+            evaluations
+        )
+        coverage = build_void_prospective_scope_coverage_contract(
+            summary, list(summary.prediction_row_ids)
+        )
+        return build_void_prospective_evidence_manifest_contract(
+            summary, coverage
+        )
+
     def test_void_prospective_manifest_binds_summary_and_coverage(
         self,
     ) -> None:
@@ -1242,6 +1257,101 @@ class VoidSettlementContractTests(unittest.TestCase):
                     parse_void_prospective_evidence_manifest_payload(
                         dict(payload, **overrides)
                     )
+
+
+    def test_void_prospective_manifest_replay_is_idempotent(self) -> None:
+        manifest = self._manifest_contract()
+        # Rebuilt or re-read identical evidence replays as a no-op.
+        self.assertEqual(
+            classify_void_prospective_evidence_manifest_replay(
+                manifest, self._manifest_contract()
+            ),
+            "IDEMPOTENT_REPLAY",
+        )
+        parsed = parse_void_prospective_evidence_manifest_payload(
+            manifest.to_payload()
+        )
+        self.assertEqual(
+            classify_void_prospective_evidence_manifest_replay(
+                manifest, parsed
+            ),
+            "IDEMPOTENT_REPLAY",
+        )
+        # A disjoint scope is distinct evidence, not a conflict.
+        disjoint = self._manifest_for(
+            [
+                self._prospective_contract(
+                    prediction_row_id="c" * 64,
+                    provider_game_id="fixture-game-3",
+                )
+            ]
+        )
+        self.assertEqual(
+            classify_void_prospective_evidence_manifest_replay(
+                manifest, disjoint
+            ),
+            "DISTINCT_EVIDENCE",
+        )
+        # Classification settles nothing.
+        self.assertFalse(manifest.settlement_applied)
+        self.assertTrue(manifest.positions_remain_pending)
+        self.assertFalse(manifest.void_grading_enabled)
+
+    def test_void_prospective_manifest_conflicting_replay_rejected(
+        self,
+    ) -> None:
+        manifest = self._manifest_contract()
+        # Same scope, different stake totals: different evidence for
+        # positions an owner already reviewed, never a replacement.
+        restated = self._manifest_for(
+            [
+                self._prospective_contract(stake_units="2"),
+                self._prospective_contract(
+                    prediction_row_id="b" * 64,
+                    provider_game_id="fixture-game-2",
+                    stake_units="2.5",
+                ),
+            ]
+        )
+        # Partial overlap is also a conflict, in both directions.
+        partial = self._manifest_for([self._prospective_contract()])
+        for existing, incoming in (
+            (manifest, restated),
+            (restated, manifest),
+            (manifest, partial),
+            (partial, manifest),
+        ):
+            with self.subTest(
+                existing=existing.evidence_digest[:8],
+                incoming=incoming.evidence_digest[:8],
+            ):
+                with self.assertRaisesRegex(
+                    RuntimeError,
+                    "VOID_PROSPECTIVE_MANIFEST_CONFLICT_FAIL_CLOSED",
+                ):
+                    classify_void_prospective_evidence_manifest_replay(
+                        existing, incoming
+                    )
+
+    def test_void_prospective_manifest_replay_revalidates(self) -> None:
+        manifest = self._manifest_contract()
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "VOID_PROSPECTIVE_MANIFEST_REPLAY_INVALID_FAIL_CLOSED",
+        ):
+            classify_void_prospective_evidence_manifest_replay(
+                manifest, manifest.to_payload()  # type: ignore[arg-type]
+            )
+        # A tampered settled claim never classifies as a replay,
+        # even against itself.
+        object.__setattr__(manifest, "settlement_applied", True)
+        with self.assertRaisesRegex(
+            ValueError,
+            "VOID_PROSPECTIVE_MANIFEST_NOT_SETTLED_FAIL_CLOSED",
+        ):
+            classify_void_prospective_evidence_manifest_replay(
+                manifest, manifest
+            )
 
 
 if __name__ == "__main__":

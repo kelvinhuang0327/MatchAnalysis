@@ -2201,6 +2201,47 @@ def parse_void_prospective_evidence_manifest_payload(
     return manifest
 
 
+def classify_void_prospective_evidence_manifest_replay(
+    existing: VoidProspectiveEvidenceManifestContract,
+    incoming: VoidProspectiveEvidenceManifestContract,
+) -> str:
+    """Classify re-submitted shadow VOID evidence (Phase 16).
+
+    Owner-review evidence is frozen once recorded: re-submitting the
+    identical manifest (same payload and ``evidence_digest``) is an
+    ``IDEMPOTENT_REPLAY`` no-op, and a manifest over a disjoint scope
+    is ``DISTINCT_EVIDENCE``. A different manifest whose scope
+    overlaps the frozen one -- same positions with different totals,
+    identities, or replay count, or only partially overlapping --
+    is rejected fail-closed instead of silently replacing the
+    evidence an owner already reviewed. Both manifests are
+    re-validated first, so a tampered or settled claim never
+    classifies as a replay. Contract only: this grades and settles
+    nothing, positions remain pending, and owner approval is still
+    required for activation.
+    """
+    for manifest in (existing, incoming):
+        if not isinstance(
+            manifest, VoidProspectiveEvidenceManifestContract
+        ):
+            raise RuntimeError(
+                "VOID_PROSPECTIVE_MANIFEST_REPLAY_INVALID_FAIL_CLOSED"
+            )
+    existing = replace(existing)
+    incoming = replace(incoming)
+    if existing.to_payload() == incoming.to_payload():
+        return "IDEMPOTENT_REPLAY"
+    if set(existing.prediction_row_ids) & set(
+        incoming.prediction_row_ids
+    ) or set(existing.void_identity_ids) & set(
+        incoming.void_identity_ids
+    ):
+        raise RuntimeError(
+            "VOID_PROSPECTIVE_MANIFEST_CONFLICT_FAIL_CLOSED"
+        )
+    return "DISTINCT_EVIDENCE"
+
+
 def load_normalized_result_input(path: str | Path) -> tuple[NormalizedResultRecord, ...]:
     """Load independent final-result observations from JSONL."""
 
@@ -2290,11 +2331,13 @@ __all__ = (
     "build_void_prospective_evaluation_summary_contract",
     "build_void_prospective_scope_coverage_contract",
     "classify_void_identity_replay",
+    "classify_void_prospective_evidence_manifest_replay",
     "load_normalized_pregame_input",
     "load_normalized_result_input",
     "parse_normalized_pregame_payload",
     "parse_normalized_result_payload",
     "parse_normalized_void_authority_payload",
+    "parse_void_prospective_evidence_manifest_payload",
     "project_normalized_results",
     "reject_pregame_outcome_fields",
     "write_normalized_pregame_input",
