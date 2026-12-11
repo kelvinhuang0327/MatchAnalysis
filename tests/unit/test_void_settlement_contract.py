@@ -2,10 +2,11 @@
 
 VOID settlement grading is not implemented. Phase 6 added the authority
 contract (explicit terminal non-played evidence), Phase 7 the
-grading/economics contract, and Phase 8 the identity/idempotency
-contract; none is consumed by any settlement path. These tests lock
-the fail-closed behavior so enabling VOID grading must change them
-deliberately, together with a decision record.
+grading/economics contract, Phase 8 the identity/idempotency
+contract, and Phase 9 the disclosure contract; none is consumed by
+any settlement path. These tests lock the fail-closed behavior so
+enabling VOID grading must change them deliberately, together with a
+decision record.
 """
 
 from __future__ import annotations
@@ -20,14 +21,19 @@ from match_analysis.application.use_cases.moneyline_paper_decision import (
 )
 from match_analysis.application.use_cases.p44a_normalized_workflow_input import (
     P44A_VOID_AUTHORITY_INPUT_SCHEMA,
+    P44A_VOID_DISCLOSURE_SCHEMA,
     P44A_VOID_GRADING_ECONOMICS_SCHEMA,
     P44A_VOID_IDENTITY_IDEMPOTENCY_SCHEMA,
     TERMINAL_NON_PLAYED_STATUS,
     VOID_CONFLICT_POLICY,
+    VOID_DISCLOSURE_CHANGE_POLICY,
     VOID_REPLAY_POLICY,
+    VOID_SUPPORT_NOT_SUPPORTED,
     NormalizedResultRecord,
+    VoidDisclosureContract,
     VoidGradingEconomicsContract,
     VoidIdentityIdempotencyContract,
+    build_void_disclosure_contract,
     build_void_grading_economics_contract,
     build_void_identity_idempotency_contract,
     classify_void_identity_replay,
@@ -413,14 +419,89 @@ class VoidSettlementContractTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, code):
                     replace(contract, **overrides)
 
-    def test_void_support_disclosure_marker_present(self) -> None:
-        source = (
-            Path(__file__).resolve().parents[2]
-            / "src/match_analysis/application/use_cases/moneyline_paper_decision.py"
-        ).read_text(encoding="utf-8")
-        self.assertIn(
-            "NOT_SUPPORTED_BY_CURRENT_OFFICIAL_RESULT_CONTRACT", source
+    def test_void_disclosure_contract_pins_step5_disclosure(self) -> None:
+        contract = build_void_disclosure_contract()
+        self.assertIsInstance(contract, VoidDisclosureContract)
+        self.assertEqual(contract.void_support, VOID_SUPPORT_NOT_SUPPORTED)
+        self.assertEqual(
+            contract.void_support,
+            "NOT_SUPPORTED_BY_CURRENT_OFFICIAL_RESULT_CONTRACT",
         )
+        self.assertFalse(contract.void_grading_enabled)
+        self.assertEqual(
+            contract.disclosure_change_policy, VOID_DISCLOSURE_CHANGE_POLICY
+        )
+        self.assertTrue(
+            contract.characterization_tests_must_change_with_disclosure
+        )
+        # No settlement projection; disclosing settles nothing.
+        self.assertFalse(hasattr(contract, "to_p40_outcome"))
+        self.assertEqual(
+            contract.to_payload(),
+            {
+                "schema_version": P44A_VOID_DISCLOSURE_SCHEMA,
+                "void_support": "NOT_SUPPORTED_BY_CURRENT_OFFICIAL_RESULT_CONTRACT",
+                "void_grading_enabled": False,
+                "disclosure_change_policy": VOID_DISCLOSURE_CHANGE_POLICY,
+                "characterization_tests_must_change_with_disclosure": True,
+            },
+        )
+
+    def test_void_disclosure_rejects_silent_or_premature_change(self) -> None:
+        contract = build_void_disclosure_contract()
+        for overrides, code in (
+            (
+                {"void_support": "SUPPORTED"},
+                "VOID_DISCLOSURE_SUPPORT_FAIL_CLOSED",
+            ),
+            (
+                {"void_support": ""},
+                "VOID_DISCLOSURE_SUPPORT_FAIL_CLOSED",
+            ),
+            (
+                {"void_grading_enabled": True},
+                "VOID_DISCLOSURE_GRADING_ENABLED_FAIL_CLOSED",
+            ),
+            (
+                {"disclosure_change_policy": "CHANGE_SILENTLY"},
+                "VOID_DISCLOSURE_POLICY_FAIL_CLOSED",
+            ),
+            (
+                {"characterization_tests_must_change_with_disclosure": False},
+                "VOID_DISCLOSURE_POLICY_FAIL_CLOSED",
+            ),
+        ):
+            with self.subTest(code=code, overrides=overrides):
+                with self.assertRaisesRegex(ValueError, code):
+                    replace(contract, **overrides)
+
+    def test_void_support_disclosure_text_in_sync_everywhere(self) -> None:
+        # Design step 5: every disclosure surface states the same
+        # not-supported marker as the contract; changing one without
+        # the others (or ahead of VOID grading) fails here.
+        root = Path(__file__).resolve().parents[2]
+        marker = build_void_disclosure_contract().void_support
+        for relative in (
+            "docs/void-settlement-design.md",
+            "docs/settlement-contract.md",
+            "docs/settlement-evaluation-disclosure-template.md",
+        ):
+            with self.subTest(relative=relative):
+                text = (root / relative).read_text(encoding="utf-8")
+                self.assertIn(f"void_support: {marker}", text)
+        # Metrics disclose the contract constant itself, not a copy
+        # that could drift from the disclosure contract.
+        metrics_source = (
+            root
+            / "src/match_analysis/application/use_cases"
+            / "moneyline_paper_decision.py"
+        ).read_text(encoding="utf-8")
+        self.assertIn('"void_support": VOID_SUPPORT_NOT_SUPPORTED', metrics_source)
+        # Prose surfaces without the marker still say not supported.
+        for relative in ("docs/README.md", "README.md"):
+            with self.subTest(relative=relative):
+                text = (root / relative).read_text(encoding="utf-8")
+                self.assertIn("not support VOID grading", text)
 
 
 if __name__ == "__main__":

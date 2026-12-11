@@ -31,22 +31,31 @@ from .p40a_moneyline_paper_bet_pass import (
 
 P44A_PREGAME_INPUT_SCHEMA = "p44a.normalized_pregame_input.v1"
 P44A_RESULT_INPUT_SCHEMA = "p44a.normalized_result_input.v1"
-# VOID authority/economics/identity contracts
-# (docs/void-settlement-design.md, steps 1-4 only): an explicit terminal
+# VOID authority/economics/identity/disclosure contracts
+# (docs/void-settlement-design.md, steps 1-5 only): an explicit terminal
 # non-played status, distinct from provider statuses such as
 # Cancelled/Postponed/Suspended and from the FINAL result status.
-# Parsing authority evidence or building the economics/identity
-# contracts does not grade or settle anything; VOID settlement remains
-# unsupported and every settlement path still fails closed.
+# Parsing authority evidence or building the economics/identity/
+# disclosure contracts does not grade or settle anything; VOID
+# settlement remains unsupported and every settlement path still
+# fails closed.
 P44A_VOID_AUTHORITY_INPUT_SCHEMA = "p44a.normalized_void_authority_input.v1"
 P44A_VOID_GRADING_ECONOMICS_SCHEMA = "p44a.void_grading_economics_contract.v1"
 P44A_VOID_IDENTITY_IDEMPOTENCY_SCHEMA = (
     "p44a.void_identity_idempotency_contract.v1"
 )
+P44A_VOID_DISCLOSURE_SCHEMA = "p44a.void_disclosure_contract.v1"
 TERMINAL_NON_PLAYED_STATUS = "TERMINAL_NON_PLAYED"
 VOID_TERMINAL_REASONS = frozenset({"CANCELLED_NO_RESCHEDULE"})
 VOID_REPLAY_POLICY = "IDEMPOTENT_REPLAY_NO_OP"
 VOID_CONFLICT_POLICY = "REJECT_CONFLICT_FAIL_CLOSED"
+# Single source for the disclosed VOID support state (design step 5):
+# metrics and disclosure text must use this exact value until VOID
+# grading actually ships, and then change together, never silently.
+VOID_SUPPORT_NOT_SUPPORTED = "NOT_SUPPORTED_BY_CURRENT_OFFICIAL_RESULT_CONTRACT"
+VOID_DISCLOSURE_CHANGE_POLICY = (
+    "CHANGE_ONLY_WITH_VOID_GRADING_DECISION_RECORD_AND_CHARACTERIZATION_TESTS"
+)
 P44A_REPORT_RELATIVE_PATH = Path("report/p44a_source_agnostic_prospective_input")
 
 FORBIDDEN_PREGAME_FIELD_NAMES = frozenset(
@@ -1139,6 +1148,77 @@ def classify_void_identity_replay(
     return "DISTINCT_IDENTITY"
 
 
+@dataclass(frozen=True, slots=True)
+class VoidDisclosureContract:
+    """VOID disclosure rules (contract only, design step 5).
+
+    Pins what every disclosure surface must say while VOID grading is
+    not implemented: ``void_support`` is exactly
+    ``VOID_SUPPORT_NOT_SUPPORTED`` and grading is disabled. The marker
+    may only change in the same change that ships VOID grading, with
+    a decision record and deliberate characterization-test updates --
+    never silently, and never ahead of the grading it describes. No
+    settlement path consumes this contract yet, so building one
+    grades and settles nothing. Inconsistent disclosure fails closed
+    at construction.
+    """
+
+    void_support: str
+    void_grading_enabled: bool
+    disclosure_change_policy: str
+    characterization_tests_must_change_with_disclosure: bool
+
+    def __post_init__(self) -> None:
+        if self.void_support != VOID_SUPPORT_NOT_SUPPORTED:
+            raise ValueError(
+                "VOID_DISCLOSURE_SUPPORT_FAIL_CLOSED "
+                "void_support must disclose that VOID grading is not "
+                "supported by the current official result contract"
+            )
+        if self.void_grading_enabled is not False:
+            raise ValueError(
+                "VOID_DISCLOSURE_GRADING_ENABLED_FAIL_CLOSED "
+                "VOID grading is not implemented and must not be "
+                "disclosed as enabled"
+            )
+        if (
+            self.disclosure_change_policy != VOID_DISCLOSURE_CHANGE_POLICY
+            or self.characterization_tests_must_change_with_disclosure
+            is not True
+        ):
+            raise ValueError(
+                "VOID_DISCLOSURE_POLICY_FAIL_CLOSED "
+                "void_support may only change with VOID grading, a "
+                "decision record, and characterization-test updates"
+            )
+
+    def to_payload(self) -> dict[str, Any]:
+        return {
+            "schema_version": P44A_VOID_DISCLOSURE_SCHEMA,
+            "void_support": self.void_support,
+            "void_grading_enabled": self.void_grading_enabled,
+            "disclosure_change_policy": self.disclosure_change_policy,
+            "characterization_tests_must_change_with_disclosure": (
+                self.characterization_tests_must_change_with_disclosure
+            ),
+        }
+
+
+def build_void_disclosure_contract() -> VoidDisclosureContract:
+    """Build the current VOID disclosure contract (design step 5).
+
+    This is the disclosed state today, not a switch: it grades and
+    settles nothing, enables no VOID settlement, and positions on
+    terminal non-played games remain pending (fail-closed).
+    """
+    return VoidDisclosureContract(
+        void_support=VOID_SUPPORT_NOT_SUPPORTED,
+        void_grading_enabled=False,
+        disclosure_change_policy=VOID_DISCLOSURE_CHANGE_POLICY,
+        characterization_tests_must_change_with_disclosure=True,
+    )
+
+
 def load_normalized_result_input(path: str | Path) -> tuple[NormalizedResultRecord, ...]:
     """Load independent final-result observations from JSONL."""
 
@@ -1198,14 +1278,19 @@ __all__ = (
     "P44A_REPORT_RELATIVE_PATH",
     "P44A_RESULT_INPUT_SCHEMA",
     "P44A_VOID_AUTHORITY_INPUT_SCHEMA",
+    "P44A_VOID_DISCLOSURE_SCHEMA",
     "P44A_VOID_GRADING_ECONOMICS_SCHEMA",
     "P44A_VOID_IDENTITY_IDEMPOTENCY_SCHEMA",
     "TERMINAL_NON_PLAYED_STATUS",
     "VOID_CONFLICT_POLICY",
+    "VOID_DISCLOSURE_CHANGE_POLICY",
     "VOID_REPLAY_POLICY",
+    "VOID_SUPPORT_NOT_SUPPORTED",
     "VOID_TERMINAL_REASONS",
+    "VoidDisclosureContract",
     "VoidGradingEconomicsContract",
     "VoidIdentityIdempotencyContract",
+    "build_void_disclosure_contract",
     "build_void_grading_economics_contract",
     "build_void_identity_idempotency_contract",
     "classify_void_identity_replay",

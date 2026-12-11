@@ -15,6 +15,7 @@ from typing import Any, Mapping, Sequence
 from .p40a_moneyline_paper_bet_pass import P40APredictionRow
 from .p44a_normalized_workflow_input import (
     NormalizedResultRecord,
+    VOID_SUPPORT_NOT_SUPPORTED,
     load_normalized_result_input,
 )
 from .p50c_prediction_run_ledger import (
@@ -893,7 +894,7 @@ def _metrics(
         },
         "brier_all_candidates": score(all_brier),
         "brier_bet_subset": score(bet_brier),
-        "void_support": "NOT_SUPPORTED_BY_CURRENT_OFFICIAL_RESULT_CONTRACT",
+        "void_support": VOID_SUPPORT_NOT_SUPPORTED,
     }
     if not _include_cohorts:
         return metrics

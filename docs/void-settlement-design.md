@@ -9,10 +9,13 @@ contract only (`VoidGradingEconomicsContract` /
 contract only (`VoidIdentityIdempotencyContract` /
 `build_void_identity_idempotency_contract` /
 `classify_void_identity_replay`, schema
-`p44a.void_identity_idempotency_contract.v1`). No contract is consumed
-by any settlement path. This changes no settlement semantics; the
-current behavior in `docs/settlement-contract.md` remains authoritative
-until a decision record supersedes it.
+`p44a.void_identity_idempotency_contract.v1`); Phase 9 adds step 5 as
+a contract only (`VoidDisclosureContract` /
+`build_void_disclosure_contract`, schema
+`p44a.void_disclosure_contract.v1`). No contract is consumed by any
+settlement path. This changes no settlement semantics; the current
+behavior in `docs/settlement-contract.md` remains authoritative until
+a decision record supersedes it.
 
 ## Current state
 
@@ -45,6 +48,15 @@ until a decision record supersedes it.
   is rejected fail-closed rather than overwriting the frozen record.
   No settlement path consumes this contract yet, so it grades and
   settles nothing.
+- The disclosure contract now pins step 5: `void_support` is exactly
+  `NOT_SUPPORTED_BY_CURRENT_OFFICIAL_RESULT_CONTRACT` (the single
+  `VOID_SUPPORT_NOT_SUPPORTED` constant metrics disclose),
+  `void_grading_enabled` is `false`, and the marker may only change
+  in the same change that ships VOID grading, with a decision record
+  and deliberate characterization-test updates — never silently and
+  never ahead of the grading it describes. Claiming support or
+  enabled grading fails closed at construction. No settlement path
+  consumes this contract yet, so it grades and settles nothing.
 - Paper positions only; nothing here submits or supports real bets.
 
 ## Design for future VOID support
@@ -66,7 +78,9 @@ until a decision record supersedes it.
    FINAL) is rejected rather than overwriting the frozen record.
 5. **Disclosure**: when VOID grading ships, `void_support` changes in
    the same change, with characterization tests updated deliberately —
-   never silently.
+   never silently. Until then the disclosure contract (Phase 9) pins
+   the not-supported marker and disabled grading, and tests keep the
+   marker in sync across metrics and disclosure text.
 
 ## Preconditions locked by tests
 
@@ -79,7 +93,11 @@ rules and rejects invalid stakes, tampered authority records, and
 inconsistent economics, the identity contract pins deterministic
 identity/idempotent replay/conflict rejection and rejects tampered
 identities, mismatched economics, and overwrite policies, the
-`void_support` disclosure marker is present, and no code path produces
-a VOID settlement today. Implementing VOID grading (step 5, wiring the
-contracts into settlement) must update those tests and this document
-together with a decision record.
+disclosure contract pins the not-supported `void_support` marker,
+disabled grading, and the change-only-with-grading policy, rejects
+claiming support or enabled grading, and keeps the marker in sync
+across metrics, this document, the settlement contract, and the
+disclosure template, and no code path produces a VOID settlement
+today. Implementing VOID grading (wiring the contracts into
+settlement) must update those tests and this document together with
+a decision record, changing `void_support` in that same change.
