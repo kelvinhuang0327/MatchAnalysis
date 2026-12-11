@@ -1,8 +1,10 @@
-# VOID settlement support — design (not yet implemented)
+# VOID settlement support — design (grading not yet implemented)
 
-Status: design only. This document changes no settlement semantics; the
-current behavior in `docs/settlement-contract.md` remains authoritative
-until a decision record supersedes it.
+Status: Phase 6 implemented step 1–2 below as a contract only
+(`NormalizedVoidAuthorityRecord` / `parse_normalized_void_authority_payload`
+in `p44a_normalized_workflow_input.py`). This changes no settlement
+semantics; the current behavior in `docs/settlement-contract.md` remains
+authoritative until a decision record supersedes it.
 
 ## Current state
 
@@ -13,6 +15,12 @@ until a decision record supersedes it.
 - Metrics already reserve a `void` count and disclose
   `void_support: NOT_SUPPORTED_BY_CURRENT_OFFICIAL_RESULT_CONTRACT`;
   `SETTLEMENT_VOID` exists as a status constant with no producer.
+- The authority contract now parses explicit terminal evidence only:
+  schema `p44a.normalized_void_authority_input.v1`, status
+  `TERMINAL_NON_PLAYED`, terminal reason `CANCELLED_NO_RESCHEDULE`, and
+  `will_not_be_played_or_completed: true`, with score/winner fields
+  rejected. No settlement path consumes this record yet, and it cannot
+  enter the FINAL result contract, so such games still remain pending.
 - Paper positions only; nothing here submits or supports real bets.
 
 ## Design for future VOID support
@@ -39,7 +47,9 @@ until a decision record supersedes it.
 ## Preconditions locked by tests
 
 `tests/unit/test_void_settlement_contract.py` pins the preconditions
-above against current behavior: non-FINAL statuses fail closed, the
+above against current behavior: non-FINAL statuses fail closed, only
+explicit terminal authority evidence parses (provider statuses, missing
+attestation, unsupported reasons, and score fields are rejected), the
 `void_support` disclosure marker is present, and no code path produces
-a VOID settlement today. Implementing VOID support must update those
-tests and this document together with a decision record.
+a VOID settlement today. Implementing VOID grading (steps 3–5) must
+update those tests and this document together with a decision record.
