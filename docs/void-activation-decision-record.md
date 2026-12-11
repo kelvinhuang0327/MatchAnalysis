@@ -53,7 +53,9 @@ before activation; an unchecked or `TBD` item blocks activation.
   silently and never ahead of the grading described.
 - [ ] Prospective evidence: shadow evaluations
   (`p44a.void_prospective_evaluation_contract.v1`,
-  `PROSPECTIVE_SHADOW_ONLY_NOT_SETTLED`) over an enumerated scope are
+  `PROSPECTIVE_SHADOW_ONLY_NOT_SETTLED`) over an enumerated scope,
+  summarized as `p44a.void_prospective_evaluation_summary_contract.v1`
+  (exact replays counted once, conflicts rejected fail-closed), are
   attached for owner review; they applied no settlement and left
   positions pending: TBD.
 - [ ] Wiring: the settlement path that will consume the contracts, its
