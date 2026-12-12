@@ -1,0 +1,11 @@
+version: 2
+updates:
+  # Keeps workflow actions (and their SHA pins) current, e.g. ahead of
+  # GitHub's Node runtime deprecations, without hand-written bump PRs.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns: ["*"]
