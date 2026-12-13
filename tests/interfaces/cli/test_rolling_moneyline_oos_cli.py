@@ -5,12 +5,17 @@ from pathlib import Path
 import tempfile
 import unittest
 
+from tests.legacy_fit_runtime import (
+    LEGACY_FIT_RUNTIME_SKIP_REASON,
+    legacy_fit_runtime_available,
+)
 from match_analysis.interfaces.cli.rolling_moneyline_oos import main
 
 
 ROOT = Path(__file__).resolve().parents[3]
 
 
+@unittest.skipUnless(legacy_fit_runtime_available(), LEGACY_FIT_RUNTIME_SKIP_REASON)
 class RollingMoneylineOOSCLITests(unittest.TestCase):
     def test_cli_writes_exact_five_p37a_artifacts(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

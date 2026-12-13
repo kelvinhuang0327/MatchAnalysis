@@ -18,6 +18,23 @@ CLI_MODULE = (
 
 
 class P41AWalkForwardPolicyCliTests(unittest.TestCase):
+    def setUp(self) -> None:
+        # The CLI may only write under the committed report root, and its
+        # manifest records the absolute repository root. Restore the committed
+        # bytes afterwards so a run from any checkout leaves the tree unchanged.
+        committed = {
+            path: path.read_bytes() for path in REPORT_ROOT.iterdir() if path.is_file()
+        }
+
+        def restore() -> None:
+            for path in REPORT_ROOT.iterdir():
+                if path.is_file() and path not in committed:
+                    path.unlink()
+            for path, content in committed.items():
+                path.write_bytes(content)
+
+        self.addCleanup(restore)
+
     def _run(self, *extra: str) -> subprocess.CompletedProcess[str]:
         env = {
             **os.environ,

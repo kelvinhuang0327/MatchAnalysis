@@ -9,6 +9,10 @@ import unittest
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPOSITORY_ROOT / "src"))
 
+from tests.legacy_fit_runtime import (
+    LEGACY_FIT_RUNTIME_SKIP_REASON,
+    legacy_fit_runtime_available,
+)
 from match_analysis.interfaces.cli.train_moneyline_challenger import main
 
 
@@ -16,6 +20,7 @@ DATASET_PATH = REPOSITORY_ROOT / "report/p22a_game_level_training_dataset/traini
 SUMMARY_PATH = REPOSITORY_ROOT / "report/p22a_game_level_training_dataset/summary.json"
 
 
+@unittest.skipUnless(legacy_fit_runtime_available(), LEGACY_FIT_RUNTIME_SKIP_REASON)
 class TrainMoneylineChallengerCliTests(unittest.TestCase):
     def args(self, output_dir: Path) -> list[str]:
         return [

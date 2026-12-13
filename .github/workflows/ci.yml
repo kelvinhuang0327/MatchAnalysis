@@ -36,6 +36,8 @@ jobs:
         run: uv run --frozen python -m compileall -q src tests
       - name: Unit, integration and architecture tests
         run: uv run --frozen python -m unittest discover -s tests
+      - name: Tests must not change the working tree
+        run: test -z "$(git status --porcelain)" || { git status --porcelain; exit 1; }
 
   legacy-fit:
     # The committed P22B artifacts were fitted by macOS /usr/bin/python3 (3.9.6)
@@ -69,3 +71,8 @@ jobs:
           tests.unit.test_rolling_moneyline_oos
           tests.unit.test_offline_moneyline_retraining_baseline
           tests.characterization.test_p22b_deterministic_challenger_training
+          tests.interfaces.cli.test_offline_moneyline_retraining_baseline_cli
+          tests.interfaces.cli.test_rolling_moneyline_oos_cli
+          tests.interfaces.cli.test_train_moneyline_challenger_cli
+      - name: Tests must not change the working tree
+        run: test -z "$(git status --porcelain)" || { git status --porcelain; exit 1; }
