@@ -9,6 +9,7 @@ same way as ``test_reconstruct_moneyline_walk_forward_model``.
 """
 
 from functools import lru_cache
+import os
 from pathlib import Path
 import subprocess
 
@@ -25,6 +26,14 @@ LEGACY_FIT_RUNTIME_SKIP_REASON = (
 
 @lru_cache(maxsize=None)
 def legacy_fit_runtime_available(runtime: str = P22B_DEFAULT_FIT_RUNTIME) -> bool:
+    available = _probe(runtime)
+    # The legacy-fit CI job sets this so a missing runtime fails instead of skipping.
+    if not available and os.environ.get("MATCHANALYSIS_REQUIRE_FIT_RUNTIME") == "1":
+        raise RuntimeError(LEGACY_FIT_RUNTIME_SKIP_REASON)
+    return available
+
+
+def _probe(runtime: str) -> bool:
     if not Path(runtime).is_file():
         return False
     try:

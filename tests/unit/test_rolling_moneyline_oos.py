@@ -10,13 +10,16 @@ from tests.legacy_fit_runtime import (
 )
 
 from match_analysis.application.use_cases import rolling_moneyline_oos
+from match_analysis.application.use_cases.train_moneyline_challenger import (
+    P22B_DEFAULT_FIT_RUNTIME,
+)
 from match_analysis.application.use_cases.rolling_moneyline_oos import (
     run_deterministic_rolling_moneyline_oos,
 )
 
 
 ROOT = Path(__file__).resolve().parents[2]
-FIT_RUNTIME = "/usr/bin/python3"
+FIT_RUNTIME = P22B_DEFAULT_FIT_RUNTIME
 
 
 @unittest.skipUnless(legacy_fit_runtime_available(), LEGACY_FIT_RUNTIME_SKIP_REASON)
