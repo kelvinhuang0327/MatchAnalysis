@@ -45,7 +45,10 @@ P22B_FIT_CONFIGURATION = {
     "model_type": P20A_MODEL_TYPE,
     "solver": P20A_SOLVER,
 }
-P22B_DEFAULT_FIT_RUNTIME = "/usr/bin/python3"
+# The interpreter that runs the pinned numpy/scikit-learn fit. Committed
+# artifacts were produced with /usr/bin/python3; set MATCHANALYSIS_FIT_RUNTIME
+# to use another interpreter with the same pinned packages.
+P22B_DEFAULT_FIT_RUNTIME = os.environ.get("MATCHANALYSIS_FIT_RUNTIME", "/usr/bin/python3")
 P22B_DEFAULT_SOURCE_COMMIT = "01d4ac2544710280a03c617ba1016b2450a2414b"
 P22B_DEFAULT_SOURCE_TREE = "050552b94ca582547a8c84f9fa8a479d9abaa9f0"
 P22B_STOP_FIT_RUNTIME_UNAVAILABLE = "STOP_MATCHANALYSIS_P22B_FIT_RUNTIME_UNAVAILABLE"
