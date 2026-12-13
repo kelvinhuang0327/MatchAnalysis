@@ -1,5 +1,6 @@
 """Focused tests for deterministic P13 fold reconstruction."""
 
+import importlib.util
 from pathlib import Path
 import sys
 import unittest
@@ -8,10 +9,6 @@ import unittest
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPOSITORY_ROOT / "src"))
 
-from tests.legacy_fit_runtime import (
-    P13_BACKEND_SKIP_REASON,
-    legacy_p13_backend_available,
-)
 from match_analysis.application.use_cases.reconstruct_moneyline_walk_forward_model import (
     load_moneyline_walk_forward_fold,
     reconstruct_moneyline_walk_forward_model,
@@ -27,7 +24,17 @@ FIXTURE = (
 )
 
 
-@unittest.skipUnless(legacy_p13_backend_available(), P13_BACKEND_SKIP_REASON)
+def _legacy_fit_backend_available() -> bool:
+    return (
+        importlib.util.find_spec("numpy") is not None
+        and importlib.util.find_spec("sklearn") is not None
+    )
+
+
+@unittest.skipUnless(
+    _legacy_fit_backend_available(),
+    "The exact legacy P13 fitting backend is not installed in this interpreter",
+)
 class ReconstructMoneylineWalkForwardModelTests(unittest.TestCase):
     def test_reconstruction_is_deterministic(self) -> None:
         fold = load_moneyline_walk_forward_fold(FIXTURE)

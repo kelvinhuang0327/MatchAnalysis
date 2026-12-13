@@ -14,10 +14,8 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 TESTS_ROOT = REPOSITORY_ROOT / "tests"
 CI_WORKFLOW = REPOSITORY_ROOT / ".github" / "workflows" / "ci.yml"
 
-# Runtime guards whose tests can only run in the macOS legacy-fit job.
-LEGACY_RUNTIME_GUARD = re.compile(
-    r"skipUnless\(\s*(?:legacy_fit_runtime_available|legacy_p13_backend_available)\(\)"
-)
+# Tests behind this guard can only run in the macOS legacy-fit job.
+LEGACY_RUNTIME_GUARD = re.compile(r"skipUnless\(\s*legacy_fit_runtime_available\(\)")
 
 
 def _test_modules() -> list[Path]:
