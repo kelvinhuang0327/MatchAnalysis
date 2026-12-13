@@ -36,6 +36,14 @@ jobs:
         run: uv run --frozen python -m compileall -q src tests
       - name: Unit, integration and architecture tests
         run: uv run --frozen python -m unittest discover -s tests
+      - name: TEMP probe P13 backends
+        continue-on-error: true
+        run: |
+          for spec in "3.14|numpy scikit-learn scipy" "3.13|numpy scikit-learn scipy" "3.12|numpy==1.26.4 scikit-learn==1.5.2 scipy==1.13.1" "3.12|numpy==1.26.2 scikit-learn==1.3.2 scipy==1.11.4" "3.12|numpy==2.0.2 scikit-learn==1.5.2 scipy==1.14.1"; do
+            py="${spec%%|*}"; pkgs="${spec#*|}"; withs=""; for p in $pkgs; do withs="$withs --with $p"; done
+            echo "PROBE python=$py pkgs=$pkgs"
+            uv run --no-project --python "$py" $withs python -c "import sys; sys.path.insert(0,'src'); import numpy, sklearn, scipy; from match_analysis.application.use_cases.reconstruct_moneyline_walk_forward_model import load_moneyline_walk_forward_fold, reconstruct_moneyline_walk_forward_model as r; m=r(load_moneyline_walk_forward_fold('data/fixtures/p20a_p13_walk_forward/fold_wf_001.json')); print('PROBE-RESULT', numpy.__version__, sklearn.__version__, scipy.__version__, m.fingerprint(), m.to_projection()['coefficients'], m.to_projection()['intercept'])" || echo "PROBE-FAILED"
+          done
       - name: Tests must not change the working tree
         run: test -z "$(git status --porcelain)" || { git status --porcelain; exit 1; }
 
@@ -74,6 +82,14 @@ jobs:
           tests.interfaces.cli.test_offline_moneyline_retraining_baseline_cli
           tests.interfaces.cli.test_rolling_moneyline_oos_cli
           tests.interfaces.cli.test_train_moneyline_challenger_cli
+      - name: TEMP probe P13 backends
+        continue-on-error: true
+        run: |
+          for spec in "3.14|numpy scikit-learn scipy" "3.13|numpy scikit-learn scipy" "3.12|numpy==1.26.4 scikit-learn==1.5.2 scipy==1.13.1" "3.12|numpy==1.26.2 scikit-learn==1.3.2 scipy==1.11.4" "3.12|numpy==2.0.2 scikit-learn==1.5.2 scipy==1.14.1"; do
+            py="${spec%%|*}"; pkgs="${spec#*|}"; withs=""; for p in $pkgs; do withs="$withs --with $p"; done
+            echo "PROBE python=$py pkgs=$pkgs"
+            uv run --no-project --python "$py" $withs python -c "import sys; sys.path.insert(0,'src'); import numpy, sklearn, scipy; from match_analysis.application.use_cases.reconstruct_moneyline_walk_forward_model import load_moneyline_walk_forward_fold, reconstruct_moneyline_walk_forward_model as r; m=r(load_moneyline_walk_forward_fold('data/fixtures/p20a_p13_walk_forward/fold_wf_001.json')); print('PROBE-RESULT', numpy.__version__, sklearn.__version__, scipy.__version__, m.fingerprint(), m.to_projection()['coefficients'], m.to_projection()['intercept'])" || echo "PROBE-FAILED"
+          done
       - name: P13 in-process fit backend tests (no skips allowed)
         # The P20A reconstruction imports numpy/scikit-learn in-process, and the
         # source needs Python >= 3.10, so it runs on the newest Python that has
