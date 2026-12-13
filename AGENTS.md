@@ -16,11 +16,12 @@
 - 環境變數：`PYTHONPATH=src PYTHONDONTWRITEBYTECODE=1`
 - 編譯檢查：`uv run --frozen python -m compileall -q src tests`
 - 測試（unit／integration／architecture）：`uv run --frozen python -m unittest discover -s tests`
-- Legacy fit（CI 的 macOS job）：`/usr/bin/python3` 3.9.6 + `numpy==1.26.2` + `scikit-learn==1.3.2`，設 `MATCHANALYSIS_REQUIRE_FIT_RUNTIME=1` 後跑 `uv run --frozen python -m unittest -v tests.unit.test_train_moneyline_challenger tests.unit.test_rolling_moneyline_oos tests.unit.test_offline_moneyline_retraining_baseline tests.characterization.test_p22b_deterministic_challenger_training`；沒有這個 runtime 時這些測試會 skip。
+- Legacy fit（CI 的 macOS job）：`/usr/bin/python3` 3.9.6 + `numpy==1.26.2` + `scikit-learn==1.3.2`，設 `MATCHANALYSIS_REQUIRE_FIT_RUNTIME=1` 後跑 `uv run --frozen python -m unittest -v tests.unit.test_train_moneyline_challenger tests.unit.test_rolling_moneyline_oos tests.unit.test_offline_moneyline_retraining_baseline tests.characterization.test_p22b_deterministic_challenger_training tests.interfaces.cli.test_offline_moneyline_retraining_baseline_cli tests.interfaces.cli.test_rolling_moneyline_oos_cli tests.interfaces.cli.test_train_moneyline_challenger_cli`；沒有這個 runtime 時這些測試會 skip。
 - 沒有 lint、typecheck、e2e 或測試資料庫。
 
 ## 必知事項
 
+- CI 在 Python checks 與 legacy fit 兩個 job 的測試後都檢查 `git status --porcelain` 必須為空：測試不可修改或新增任何追蹤中的檔案。
 - `src/match_analysis` 的 runtime import 只能用標準函式庫或本 package；依賴方向由 `tests/architecture/test_dependency_rules.py` 強制（core／domain 不依賴外層，application 不依賴 infrastructure／interfaces）。
 - 在 `src/match_analysis` 新增或刪除檔案，要同步更新該測試的 `AUTHORIZED_SOURCE_PATHS`。
 - 該測試也用 sha256 釘住部分 source／test 檔，改到這些檔會失敗。
