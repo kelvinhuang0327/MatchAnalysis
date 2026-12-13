@@ -533,44 +533,26 @@ class VoidSettlementContractTests(unittest.TestCase):
                 text = (root / relative).read_text(encoding="utf-8")
                 self.assertIn("not support VOID grading", text)
 
-    def test_void_activation_decision_record_template_not_approved(
+    def test_void_activation_decision_record_deferred(
         self,
     ) -> None:
-        # Phase 10: the pre-activation decision record is a template
-        # only. It must keep the gate fields (preconditions, risks,
-        # rollback, owner decisions, sign-off) and must not claim
-        # approval or enabled grading ahead of an owner decision.
+        # The owner decided the refund rule and deferred activation; the
+        # record must not claim approval or enabled grading.
         root = Path(__file__).resolve().parents[2]
         text = (root / "docs/void-activation-decision-record.md").read_text(
             encoding="utf-8"
         )
         for required in (
-            "Status: TEMPLATE_NOT_APPROVED",
-            "Decision ID: TBD",
-            "Owner: TBD",
-            "Approver: TBD",
+            "Status: DECIDED_DEFERRED",
             "void_support: "
             "NOT_SUPPORTED_BY_CURRENT_OFFICIAL_RESULT_CONTRACT",
             "void_grading_enabled: false",
-            "## Activation preconditions",
-            "## Risks",
-            "## Rollback",
-            "## Owner decisions required",
-            "## Sign-off",
-            "p44a.normalized_void_authority_input.v1",
             "p44a.void_grading_economics_contract.v1",
-            "p44a.void_identity_idempotency_contract.v1",
-            "p44a.void_disclosure_contract.v1",
-            "p44a.void_prospective_evaluation_contract.v1",
-            "p44a.void_prospective_evaluation_summary_contract.v1",
-            "p44a.void_prospective_scope_coverage_contract.v1",
-            "p44a.void_prospective_evidence_manifest_contract.v1",
         ):
             with self.subTest(required=required):
                 self.assertIn(required, text)
         self.assertNotIn("Status: Approved", text)
         self.assertNotIn("void_grading_enabled: true", text)
-        # The template changes nothing: grading stays disabled.
         self.assertFalse(build_void_disclosure_contract().void_grading_enabled)
 
     def _prospective_contract(

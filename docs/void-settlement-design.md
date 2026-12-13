@@ -1,5 +1,9 @@
 # VOID settlement support — design (grading not yet implemented)
 
+Decision 2026-12-13 (`docs/void-activation-decision-record.md`): refund
+rule confirmed, activation deferred until the first cancelled game, and no
+further contract phases.
+
 Status: Phase 6 implemented steps 1–2 below as a contract only
 (`NormalizedVoidAuthorityRecord` / `parse_normalized_void_authority_payload`
 in `p44a_normalized_workflow_input.py`); Phase 7 adds step 3 as a
