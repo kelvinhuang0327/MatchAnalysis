@@ -26,6 +26,21 @@ FIXTURE = (
     / "fold_wf_001.json"
 )
 
+# Fitted by the pinned legacy fit runtime of the macOS CI job.
+EXPECTED_PROJECTION = {
+    "fold_id": "wf_001",
+    "feature_names": ["indep_recent_win_rate_delta", "indep_starter_era_delta"],
+    "coefficients": ["0.2820639975011785", "-0.09609616789072993"],
+    "intercept": "0.19592616199017746",
+    "scaler_means": ["-0.004478903507172063", "-0.09830887114456008"],
+    "scaler_stds": ["0.2364885946804932", "2.1424749536909156"],
+    "train_size": 566,
+    "model_type": "logistic_regression",
+    "solver": "lbfgs",
+    "max_iter": 1000,
+}
+EXPECTED_FINGERPRINT = "5a0e7a0a90253c90eeed30a6f7672b578a76dc2a00a2fa3da7cf1196c0e80155"
+
 
 @unittest.skipUnless(legacy_fit_runtime_available(), LEGACY_FIT_RUNTIME_SKIP_REASON)
 class ReconstructMoneylineWalkForwardModelTests(unittest.TestCase):
@@ -35,10 +50,8 @@ class ReconstructMoneylineWalkForwardModelTests(unittest.TestCase):
         second = reconstruct_moneyline_walk_forward_model(fold)
         self.assertEqual(first.to_projection(), second.to_projection())
         self.assertEqual(first.canonical_bytes(), second.canonical_bytes())
-        self.assertEqual(
-            first.fingerprint(),
-            "5a0e7a0a90253c90eeed30a6f7672b578a76dc2a00a2fa3da7cf1196c0e80155",
-        )
+        self.assertEqual(first.to_projection(), EXPECTED_PROJECTION)
+        self.assertEqual(first.fingerprint(), EXPECTED_FINGERPRINT)
 
     def test_reconstruction_uses_only_training_rows(self) -> None:
         import dataclasses
