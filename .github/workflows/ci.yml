@@ -86,7 +86,8 @@ jobs:
         run: python3 tests/legacy_fit_paths.py
 
   legacy-fit:
-    # The committed P20A and P22B artifacts were fitted by macOS /usr/bin/python3 (3.9.6)
+    # The committed P22B artifacts (and the P20A reconstruction test's expected
+    # values) were fitted by macOS /usr/bin/python3 (3.9.6)
     # with numpy 1.26.2 and scikit-learn 1.3.2. Linux reproduces them only to the
     # last float bit, so this job uses the same interpreter on a macOS runner.
     name: Legacy fit runtime tests
@@ -107,7 +108,7 @@ jobs:
         run: |
           /usr/bin/python3 --version
           /usr/bin/python3 -m pip install --user --quiet numpy==1.26.2 scikit-learn==1.3.2
-          /usr/bin/python3 -c "import numpy, sklearn; print(numpy.__version__, sklearn.__version__)"
+          /usr/bin/python3 -c "import numpy, scipy, sklearn; print(numpy.__version__, scipy.__version__, sklearn.__version__)"
       - name: Install uv and Python
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:

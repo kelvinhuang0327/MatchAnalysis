@@ -26,4 +26,4 @@
 - `src/match_analysis` 的 runtime import 只能用標準函式庫或本 package；依賴方向由 `tests/architecture/test_dependency_rules.py` 強制（core／domain 不依賴外層，application 不依賴 infrastructure／interfaces）。
 - 在 `src/match_analysis` 新增或刪除檔案，要同步更新該測試的 `AUTHORIZED_SOURCE_PATHS`。
 - 該測試也用 sha256 釘住部分 source／test 檔，改到這些檔會失敗。
-- 已 commit 的 P20A／P22B 產物是在 macOS Python 3.9.6 上 fit 的，Linux 的結果在最後一個 float bit 上會不同，所以 legacy fit 測試只在 macOS job 跑。
+- 已 commit 的 P22B 產物是在 macOS Python 3.9.6 上 fit 的，Linux 的結果在最後一個 float bit 上會不同，所以 legacy fit 測試只在 macOS job 跑。P20A 重建測試的期望值是在同一個 runtime 上重新產生的（原始 P20A 報告的係數沒有任何 build 能逐位重現）。

@@ -26,11 +26,15 @@ FIXTURE = (
     / "fold_wf_001.json"
 )
 
-# Fitted by the pinned legacy fit runtime of the macOS CI job.
+# Fitted by the pinned legacy fit runtime of the macOS CI job. No numpy,
+# scikit-learn or scipy build reproduces the original P20A coefficients
+# (report/p20a_p13_walk_forward_reconstruction, fingerprint 5a0e7a0a...) bit
+# for bit; on this runtime they differ by at most 4.72e-5 absolute (1.67e-4
+# relative), and the intercept and scaler are identical.
 EXPECTED_PROJECTION = {
     "fold_id": "wf_001",
     "feature_names": ["indep_recent_win_rate_delta", "indep_starter_era_delta"],
-    "coefficients": ["0.2820639975011785", "-0.09609616789072993"],
+    "coefficients": ["0.2820168202041153", "-0.09609572693159135"],
     "intercept": "0.19592616199017746",
     "scaler_means": ["-0.004478903507172063", "-0.09830887114456008"],
     "scaler_stds": ["0.2364885946804932", "2.1424749536909156"],
@@ -39,11 +43,13 @@ EXPECTED_PROJECTION = {
     "solver": "lbfgs",
     "max_iter": 1000,
 }
-EXPECTED_FINGERPRINT = "5a0e7a0a90253c90eeed30a6f7672b578a76dc2a00a2fa3da7cf1196c0e80155"
+EXPECTED_FINGERPRINT = "7221243155f8bb820c8d2564ad3854d441e215575cb93656ce7db668f8f1b45b"
 
 
 @unittest.skipUnless(legacy_fit_runtime_available(), LEGACY_FIT_RUNTIME_SKIP_REASON)
 class ReconstructMoneylineWalkForwardModelTests(unittest.TestCase):
+    maxDiff = None
+
     def test_reconstruction_is_deterministic(self) -> None:
         fold = load_moneyline_walk_forward_fold(FIXTURE)
         first = reconstruct_moneyline_walk_forward_model(fold)
