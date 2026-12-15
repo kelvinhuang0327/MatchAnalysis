@@ -2742,6 +2742,131 @@ def classify_void_prospective_evidence_manifest_registry_replay(
     return "DISTINCT_EVIDENCE"
 
 
+def merge_void_prospective_evidence_manifest_registry_contracts(
+    registries: Sequence[VoidProspectiveEvidenceManifestRegistryContract],
+) -> VoidProspectiveEvidenceManifestRegistryContract:
+    """Merge frozen shadow VOID registries into one registry (Phase 20).
+
+    Owner review may accumulate registries pinned at different
+    times (e.g. one per enumerated scope); merging them must follow
+    the Phase 19 registry discipline instead of unioning blindly.
+    Every registry is re-validated first. An exact re-submission of
+    an already-merged registry is an idempotent replay: it adds no
+    manifest or scope, and every manifest submission it recorded
+    (``manifest_count + replayed_manifest_count``) is added to the
+    merged ``replayed_manifest_count``, so merged
+    ``manifest_count + replayed_manifest_count`` always equals the
+    total manifest submissions across the inputs. A fully disjoint
+    registry contributes its manifests, union scope, and totals.
+    Anything overlapping but not identical -- a subset, superset,
+    or different evidence over shared positions -- is rejected
+    fail-closed by Phase 19 classification instead of silently
+    replacing or double-counting reviewed evidence. Input order
+    does not matter. Contract only: this grades and settles
+    nothing, positions remain pending, ``void_grading_enabled``
+    stays false, and owner approval is still required.
+    """
+    if isinstance(registries, (str, bytes)) or not isinstance(
+        registries, Sequence
+    ):
+        raise RuntimeError(
+            "VOID_PROSPECTIVE_MANIFEST_REGISTRY_MERGE_INVALID_FAIL_CLOSED"
+        )
+    if not registries:
+        raise RuntimeError(
+            "VOID_PROSPECTIVE_MANIFEST_REGISTRY_MERGE_EMPTY_FAIL_CLOSED"
+        )
+    validated: list[VoidProspectiveEvidenceManifestRegistryContract] = []
+    for registry in registries:
+        if not isinstance(
+            registry, VoidProspectiveEvidenceManifestRegistryContract
+        ):
+            raise RuntimeError(
+                "VOID_PROSPECTIVE_MANIFEST_REGISTRY_MERGE_INVALID_FAIL_CLOSED"
+            )
+        validated.append(replace(registry))
+    distinct: list[VoidProspectiveEvidenceManifestRegistryContract] = []
+    replayed = 0
+    for registry in validated:
+        is_replay = False
+        for existing in distinct:
+            classification = (
+                classify_void_prospective_evidence_manifest_registry_replay(
+                    existing, registry
+                )
+            )
+            if classification == "IDEMPOTENT_REPLAY":
+                is_replay = True
+                break
+        if is_replay:
+            replayed += (
+                registry.manifest_count
+                + registry.replayed_manifest_count
+            )
+        else:
+            distinct.append(registry)
+            replayed += registry.replayed_manifest_count
+    fields: dict[str, Any] = {
+        "manifest_evidence_digests": tuple(
+            sorted(
+                digest
+                for item in distinct
+                for digest in item.manifest_evidence_digests
+            )
+        ),
+        "manifest_count": sum(
+            item.manifest_count for item in distinct
+        ),
+        "replayed_manifest_count": replayed,
+        "prediction_row_ids": tuple(
+            sorted(
+                row_id
+                for item in distinct
+                for row_id in item.prediction_row_ids
+            )
+        ),
+        "void_identity_ids": tuple(
+            sorted(
+                identity_id
+                for item in distinct
+                for identity_id in item.void_identity_ids
+            )
+        ),
+        "would_be_void_count": sum(
+            item.would_be_void_count for item in distinct
+        ),
+        "total_stake_units": sum(
+            (item.total_stake_units for item in distinct), Decimal("0")
+        ),
+        "total_returned_stake_units": sum(
+            (item.total_returned_stake_units for item in distinct),
+            Decimal("0"),
+        ),
+        "total_net_paper_units": sum(
+            (item.total_net_paper_units for item in distinct),
+            Decimal("0"),
+        ),
+        "total_paper_cost_units": sum(
+            (item.total_paper_cost_units for item in distinct),
+            Decimal("0"),
+        ),
+        "manifest_schema_version": (
+            P44A_VOID_PROSPECTIVE_EVIDENCE_MANIFEST_SCHEMA
+        ),
+        "void_support": VOID_SUPPORT_NOT_SUPPORTED,
+        "void_grading_enabled": False,
+        "evaluation_mode": VOID_PROSPECTIVE_EVALUATION_MODE,
+        "prospective_outcome": VOID_PROSPECTIVE_OUTCOME,
+        "settlement_applied": False,
+        "positions_remain_pending": True,
+        "requires_owner_approval": True,
+    }
+    fields["registry_digest"] = _void_manifest_registry_digest(
+        _void_manifest_registry_core_payload(fields)
+    )
+    return VoidProspectiveEvidenceManifestRegistryContract(**fields)
+
+
 def load_normalized_result_input(path: str | Path) -> tuple[NormalizedResultRecord, ...]:
     """Load independent final-result observations from JSONL."""
 
@@ -2834,9 +2959,11 @@ __all__ = (
     "build_void_prospective_evaluation_summary_contract",
     "build_void_prospective_scope_coverage_contract",
     "classify_void_identity_replay",
+    "classify_void_prospective_evidence_manifest_registry_replay",
     "classify_void_prospective_evidence_manifest_replay",
     "load_normalized_pregame_input",
     "load_normalized_result_input",
+    "merge_void_prospective_evidence_manifest_registry_contracts",
     "parse_normalized_pregame_payload",
     "parse_normalized_result_payload",
     "parse_normalized_void_authority_payload",

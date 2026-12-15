@@ -11,8 +11,8 @@ prospective scope-coverage contract, and Phase 14 the
 prospective evidence-manifest contract, Phase 15 its strict
 payload re-validation parser, Phase 16 manifest replay/conflict
 classification, Phase 17 manifest registry, Phase 18 its strict
-payload re-validation parser, and Phase 19 registry replay/conflict
-classification; none is consumed by
+payload re-validation parser, Phase 19 registry replay/conflict
+classification, and Phase 20 registry merge; none is consumed by
 any settlement path. These tests lock the fail-closed behavior so
 enabling VOID grading must change them deliberately, together with a
 decision record.
@@ -65,6 +65,7 @@ from match_analysis.application.use_cases.p44a_normalized_workflow_input import 
     classify_void_identity_replay,
     classify_void_prospective_evidence_manifest_registry_replay,
     classify_void_prospective_evidence_manifest_replay,
+    merge_void_prospective_evidence_manifest_registry_contracts,
     parse_normalized_result_payload,
     parse_normalized_void_authority_payload,
     parse_void_prospective_evidence_manifest_payload,
@@ -1835,6 +1836,154 @@ class VoidSettlementContractTests(unittest.TestCase):
             classify_void_prospective_evidence_manifest_registry_replay(
                 registry, registry
             )
+
+    def _disjoint_registry(
+        self,
+    ) -> VoidProspectiveEvidenceManifestRegistryContract:
+        return build_void_prospective_evidence_manifest_registry_contract(
+            [
+                self._manifest_for(
+                    [
+                        self._prospective_contract(
+                            prediction_row_id="d" * 64,
+                            provider_game_id="fixture-game-4",
+                        )
+                    ]
+                )
+            ]
+        )
+
+    def test_void_manifest_registry_merge_unions_disjoint(self) -> None:
+        registry = self._registry_contract()
+        disjoint = self._disjoint_registry()
+        # Merging one registry is the identity, digest included.
+        self.assertEqual(
+            merge_void_prospective_evidence_manifest_registry_contracts(
+                [registry]
+            ),
+            registry,
+        )
+        merged = (
+            merge_void_prospective_evidence_manifest_registry_contracts(
+                [disjoint, registry, self._registry_contract()]
+            )
+        )
+        self.assertIsInstance(
+            merged, VoidProspectiveEvidenceManifestRegistryContract
+        )
+        # Exact registry re-submission adds no manifest or scope;
+        # its recorded submissions count as replays, preserving
+        # manifest + replayed = total submissions (3 + 1 + 3).
+        self.assertEqual(merged.manifest_count, 3)
+        self.assertEqual(merged.replayed_manifest_count, 4)
+        self.assertEqual(
+            merged.manifest_evidence_digests,
+            tuple(
+                sorted(
+                    registry.manifest_evidence_digests
+                    + disjoint.manifest_evidence_digests
+                )
+            ),
+        )
+        self.assertEqual(
+            merged.prediction_row_ids,
+            ("a" * 64, "b" * 64, "c" * 64, "d" * 64),
+        )
+        self.assertEqual(merged.would_be_void_count, 4)
+        self.assertEqual(merged.total_stake_units, Decimal("6.5"))
+        self.assertEqual(
+            merged.total_returned_stake_units, Decimal("6.5")
+        )
+        self.assertEqual(merged.total_net_paper_units, Decimal("0"))
+        self.assertEqual(merged.total_paper_cost_units, Decimal("0"))
+        # Input order does not matter: same inputs, same digest.
+        reordered = (
+            merge_void_prospective_evidence_manifest_registry_contracts(
+                [registry, self._registry_contract(), disjoint]
+            )
+        )
+        self.assertEqual(reordered, merged)
+        # The merged registry round-trips through the strict parser.
+        self.assertEqual(
+            parse_void_prospective_evidence_manifest_registry_payload(
+                merged.to_payload()
+            ),
+            merged,
+        )
+        # Shadow evidence only: nothing settled, grading disabled.
+        self.assertFalse(merged.settlement_applied)
+        self.assertTrue(merged.positions_remain_pending)
+        self.assertTrue(merged.requires_owner_approval)
+        self.assertFalse(merged.void_grading_enabled)
+        self.assertEqual(merged.void_support, VOID_SUPPORT_NOT_SUPPORTED)
+        self.assertFalse(hasattr(merged, "to_p40_outcome"))
+
+    def test_void_manifest_registry_merge_rejects_conflicts(
+        self,
+    ) -> None:
+        registry = self._registry_contract()
+        disjoint = self._disjoint_registry()
+        without_replay = (
+            build_void_prospective_evidence_manifest_registry_contract(
+                [self._manifest_contract(), self._disjoint_manifest()]
+            )
+        )
+        subset = (
+            build_void_prospective_evidence_manifest_registry_contract(
+                [self._manifest_contract()]
+            )
+        )
+        for registries in (
+            [registry, without_replay],
+            [without_replay, registry],
+            [disjoint, registry, subset],
+            [subset, disjoint, registry],
+        ):
+            with self.subTest(count=len(registries)):
+                with self.assertRaisesRegex(
+                    RuntimeError,
+                    "VOID_PROSPECTIVE_MANIFEST_REGISTRY_CONFLICT_FAIL_CLOSED",
+                ):
+                    merge_void_prospective_evidence_manifest_registry_contracts(
+                        registries
+                    )
+
+    def test_void_manifest_registry_merge_rejects_invalid(
+        self,
+    ) -> None:
+        registry = self._registry_contract()
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "VOID_PROSPECTIVE_MANIFEST_REGISTRY_MERGE_EMPTY_FAIL_CLOSED",
+        ):
+            merge_void_prospective_evidence_manifest_registry_contracts(
+                []
+            )
+        for bad in (
+            registry.to_payload(),
+            [registry.to_payload()],
+            [self._manifest_contract()],
+            "registry",
+            None,
+        ):
+            with self.subTest(bad=type(bad).__name__):
+                with self.assertRaisesRegex(
+                    RuntimeError,
+                    "VOID_PROSPECTIVE_MANIFEST_REGISTRY_MERGE_INVALID_FAIL_CLOSED",
+                ):
+                    merge_void_prospective_evidence_manifest_registry_contracts(
+                        bad  # type: ignore[arg-type]
+                    )
+        # A tampered settled registry never enters the merge.
+        object.__setattr__(registry, "settlement_applied", True)
+        with self.assertRaisesRegex(
+            ValueError,
+            "VOID_PROSPECTIVE_MANIFEST_REGISTRY_NOT_SETTLED_FAIL_CLOSED",
+        ):
+            merge_void_prospective_evidence_manifest_registry_contracts(
+                [registry]
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
