@@ -1,8 +1,9 @@
 """Every committed test must be reachable by some CI job.
 
 ``unittest discover`` silently ignores directories without ``__init__.py``,
-and tests guarded by a legacy fit runtime skip on the Linux job. Both look
-green while checking nothing, so CI must reach them some other way.
+tests guarded by a legacy fit runtime skip on the Linux job, and tests guarded
+by a pinned legacy snapshot env var skip wherever it is unset. All of these
+look green while checking nothing, so CI must reach them some other way.
 """
 
 import ast
@@ -10,6 +11,12 @@ from pathlib import Path
 import re
 import unittest
 
+from match_analysis.application.use_cases.import_legacy_prediction_snapshot import (
+    PINNED_P83E_ARTIFACT_SHA256,
+)
+from match_analysis.application.use_cases.import_legacy_schedule_snapshot import (
+    PINNED_P84B_ARTIFACT_SHA256,
+)
 from tests.legacy_fit_paths import LEGACY_FIT_PATHS, covered, decide
 
 
@@ -29,6 +36,15 @@ LEGACY_FIT_JOB_FILES = (
     "uv.lock",
 )
 SOURCE_ROOTS = (REPOSITORY_ROOT / "src", REPOSITORY_ROOT)
+# Every MATCHANALYSIS_* env var a test module reads points it at frozen legacy
+# bytes; the value is the sha256 the code pins for them. The Python checks job
+# must set each one (so the tests cannot skip) and verify the same sha256
+# before the tests read the file.
+PINNED_LEGACY_SNAPSHOTS = {
+    "MATCHANALYSIS_P83E_SNAPSHOT": PINNED_P83E_ARTIFACT_SHA256,
+    "MATCHANALYSIS_P84B_SCHEDULE_SNAPSHOT": PINNED_P84B_ARTIFACT_SHA256,
+}
+TEST_ENV_READ = re.compile(r"""environ(?:\.get\(|\[)\s*["'](MATCHANALYSIS_\w+)["']""")
 
 
 def _test_modules() -> list[Path]:
@@ -124,6 +140,22 @@ class CiTestReachTests(unittest.TestCase):
 
         self.assertTrue(guarded)
         self.assertEqual(sorted(guarded - listed), [])
+
+    def test_every_pinned_snapshot_test_runs_in_the_python_checks_job(self) -> None:
+        workflow = CI_WORKFLOW.read_text(encoding="utf-8")
+        start = workflow.index("\n  verify:")
+        verify_job = workflow[start : workflow.index("\n  legacy-fit-changes:", start)]
+        read = {
+            name
+            for module in _test_modules()
+            for name in TEST_ENV_READ.findall(module.read_text(encoding="utf-8"))
+        }
+
+        self.assertEqual(sorted(read), sorted(PINNED_LEGACY_SNAPSHOTS))
+        for name, digest in PINNED_LEGACY_SNAPSHOTS.items():
+            with self.subTest(env=name):
+                self.assertRegex(verify_job, rf"\n\s+{name}: \S")
+                self.assertRegex(verify_job, rf"\n\s+{digest}  \S")
 
     def test_legacy_fit_path_filter_covers_what_the_job_depends_on(self) -> None:
         modules = _import_closure(_legacy_fit_job_modules())

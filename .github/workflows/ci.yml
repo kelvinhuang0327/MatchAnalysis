@@ -32,9 +32,37 @@ jobs:
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.14"
+      # Pinned P83E/P84B characterization tests read frozen legacy bytes from
+      # Betting-pool; tests/architecture/test_ci_test_reach.py keeps these
+      # env vars and sha256 pins in step with the code's PINNED_* constants.
+      - name: Check out pinned Betting-pool fixtures
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: kelvinhuang0327/Betting-pool
+          ref: 03b2fcf4de1a13ee9929afcef803d61955c9f41b
+          path: .betting-pool
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            data/mlb_2026/predictions/mlb_2026_prediction_rows.jsonl
+            data/mlb_2026/schedule/mlb_2026_schedule.jsonl
+      - name: Verify and stage pinned Betting-pool fixtures
+        run: |
+          mkdir "$RUNNER_TEMP/betting-pool"
+          mv .betting-pool/data/mlb_2026/predictions/mlb_2026_prediction_rows.jsonl \
+             .betting-pool/data/mlb_2026/schedule/mlb_2026_schedule.jsonl "$RUNNER_TEMP/betting-pool/"
+          rm -rf .betting-pool
+          cd "$RUNNER_TEMP/betting-pool"
+          sha256sum --check --strict <<'EOF'
+          74c4a5498f80b2e7335b472d742bffac4313922aa4d0f35f89f2c9c220df73bb  mlb_2026_prediction_rows.jsonl
+          d970c6ce4c16d4ca7aaebcebd2aa5aaea7834934b2a92d59ebb281a90ee10b69  mlb_2026_schedule.jsonl
+          EOF
       - name: Compile
         run: uv run --frozen python -m compileall -q src tests
       - name: Unit, integration and architecture tests
+        env:
+          MATCHANALYSIS_P83E_SNAPSHOT: ${{ runner.temp }}/betting-pool/mlb_2026_prediction_rows.jsonl
+          MATCHANALYSIS_P84B_SCHEDULE_SNAPSHOT: ${{ runner.temp }}/betting-pool/mlb_2026_schedule.jsonl
         run: uv run --frozen python -m unittest discover -s tests
       - name: Tests must not change the working tree
         run: test -z "$(git status --porcelain)" || { git status --porcelain; exit 1; }
@@ -58,8 +86,9 @@ jobs:
         run: python3 tests/legacy_fit_paths.py
 
   legacy-fit:
-    # The committed P22B artifacts were fitted by macOS /usr/bin/python3 (3.9.6)
-    # with numpy 1.26.2 and scikit-learn 1.3.2. Linux reproduces them only to the
+    # The committed P22B artifacts (and the P20A reconstruction test's expected
+    # values) were fitted by macOS /usr/bin/python3 (3.9.6)
+    # with numpy 1.26.2, scipy 1.13.1 and scikit-learn 1.3.2. Linux reproduces them only to the
     # last float bit, so this job uses the same interpreter on a macOS runner.
     name: Legacy fit runtime tests
     needs: legacy-fit-changes
@@ -78,8 +107,8 @@ jobs:
       - name: Pinned fit runtime
         run: |
           /usr/bin/python3 --version
-          /usr/bin/python3 -m pip install --user --quiet numpy==1.26.2 scikit-learn==1.3.2
-          /usr/bin/python3 -c "import numpy, sklearn; print(numpy.__version__, sklearn.__version__)"
+          /usr/bin/python3 -m pip install --user --quiet numpy==1.26.2 scipy==1.13.1 scikit-learn==1.3.2
+          /usr/bin/python3 -c "import numpy, scipy, sklearn; print(numpy.__version__, scipy.__version__, sklearn.__version__)"
       - name: Install uv and Python
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
@@ -87,6 +116,7 @@ jobs:
       - name: Legacy fit tests (no skips allowed)
         run: >-
           uv run --frozen python -m unittest -v
+          tests.unit.test_reconstruct_moneyline_walk_forward_model
           tests.unit.test_train_moneyline_challenger
           tests.unit.test_rolling_moneyline_oos
           tests.unit.test_offline_moneyline_retraining_baseline

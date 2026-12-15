@@ -227,14 +227,19 @@ def fit_moneyline_feature_rows(
     labels: Sequence[int],
     *,
     fit_runtime: str | Path = P22B_DEFAULT_FIT_RUNTIME,
+    feature_count: int = len(MONEYLINE_FEATURE_NAMES),
 ) -> FittedChallengerState:
-    """Fit one P13-standardized logistic model from ordered feature rows."""
+    """Fit one P13-standardized logistic model from ordered feature rows.
+
+    Every P13-style fit (P20A fold reconstruction, P22B and later challengers)
+    runs here, in the pinned ``fit_runtime`` interpreter.
+    """
 
     if not feature_rows or len(feature_rows) != len(labels):
         raise ValueError("feature_rows and labels must be non-empty and aligned")
     normalized_feature_rows: list[list[str]] = []
     for row in feature_rows:
-        if len(row) != len(MONEYLINE_FEATURE_NAMES):
+        if len(row) != feature_count:
             raise ValueError("feature row does not match the Moneyline feature schema")
         normalized_feature_rows.append([str(value) for value in row])
     normalized_labels = [int(label) for label in labels]
@@ -283,9 +288,9 @@ def fit_moneyline_feature_rows(
     except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
         raise RuntimeError(f"{P22B_STOP_FIT_RUNTIME_UNAVAILABLE}: invalid fit output") from exc
     if (
-        len(state.coefficients) != len(MONEYLINE_FEATURE_NAMES)
-        or len(state.scaler_means) != len(MONEYLINE_FEATURE_NAMES)
-        or len(state.scaler_stds) != len(MONEYLINE_FEATURE_NAMES)
+        len(state.coefficients) != feature_count
+        or len(state.scaler_means) != feature_count
+        or len(state.scaler_stds) != feature_count
         or any(value == 0 for value in state.scaler_stds)
     ):
         raise RuntimeError("P22B fit produced an invalid fitted state")
