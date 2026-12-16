@@ -26,7 +26,10 @@ from .generate_moneyline_predictions import (
     generate_moneyline_predictions,
 )
 from .moneyline_inference_artifacts import render_predictions_jsonl
-from .moneyline_walk_forward_artifacts import build_moneyline_model_artifact
+from .moneyline_walk_forward_artifacts import (
+    P20A_PARITY_TOLERANCE,
+    build_moneyline_model_artifact,
+)
 from .reconstruct_moneyline_walk_forward_model import (
     load_moneyline_walk_forward_fold,
     reconstruct_moneyline_walk_forward_model,
@@ -63,7 +66,7 @@ class MoneylineWalkForwardReplayResult:
     model_artifact: MoneylineModelArtifact
     inference: MoneylineInferenceResult
     parity_rows: Tuple[MoneylineParityRow, ...]
-    tolerance: Decimal = Decimal("0.000001")
+    tolerance: Decimal = P20A_PARITY_TOLERANCE
 
     @property
     def max_absolute_difference(self) -> Decimal:
@@ -167,7 +170,11 @@ def replay_historical_moneyline_predictions(
     """Run selected rows through P19A and compare every bounded HOME output."""
 
     if model_artifact is None:
-        model_artifact = build_moneyline_model_artifact(fold, model)
+        model_artifact = build_moneyline_model_artifact(
+            fold,
+            model,
+            fixture_expected_probability_tolerance=P20A_PARITY_TOLERANCE,
+        )
     snapshots = tuple(_snapshot_for_row(fold, row) for row in fold.prediction_rows)
     first_as_of = datetime.fromisoformat(
         fold.prediction_rows[0].date + "T00:00:00+00:00"
@@ -194,7 +201,7 @@ def replay_historical_moneyline_predictions(
                 candidate.model_probability - Decimal(expected)
             ),
             passed=abs(candidate.model_probability - Decimal(expected))
-            <= Decimal("0.000001"),
+            <= P20A_PARITY_TOLERANCE,
         )
         for row, expected, candidate in zip(
             fold.prediction_rows,

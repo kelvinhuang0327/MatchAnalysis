@@ -6,10 +6,10 @@ It is not a training dataset and makes no production-performance or betting clai
 ## Lineage
 
 - **P20A Fold**: `wf_001`
-- **P20A Model Fingerprint**: `5a0e7a0a90253c90eeed30a6f7672b578a76dc2a00a2fa3da7cf1196c0e80155`
-- **P19A Model Artifact Fingerprint**: `5af07fa9d346e56be92bb0a185effa470de67106b2fb314dd5b37ad2a19bfd79`
+- **P20A Model Fingerprint**: `8413fba1c7ff363170d22938896fdc0b8f8836011bb975e843cc84634bc56361`
+- **P19A Model Artifact Fingerprint**: `a7cb20849a7da6b1623358b41b44a857f7bf44b3a19b6205643ef1ce67fef413`
 - **Replay Game IDs**: `2025-06-01_ATL_BOS, 2025-06-01_TEX_STL`
-- **P20A Prediction Artifact SHA-256**: `0aeee05fb8f8ccdcbe963cbb695e36bf732d55c84f8a66bbe362f628d2ef88cb`
+- **P20A Prediction Artifact SHA-256**: `e1fe34092c9879eda3679703c0788aabdcede1c547aa14bbc37d57448b5a41df`
 
 ## Historical Result Provenance
 
@@ -34,7 +34,7 @@ It is not a training dataset and makes no production-performance or betting clai
 - **P16B evaluated observations**: `4`
 - **P17A feedback rows**: `4`
 - **Correct / Incorrect**: `2` / `2` (diagnostic only)
-- **Feedback Ledger Fingerprint**: `adf320cb91681254ed9ca79467c818406a8d64beaf0631bf61afab1bcb13e087`
+- **Feedback Ledger Fingerprint**: `0971842a08177bb31ab528476640b043f86c8390e52f24e586c64b5f7d5b4ba3`
 
 ## Explicit Claims
 

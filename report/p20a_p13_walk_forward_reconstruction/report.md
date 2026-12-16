@@ -6,8 +6,8 @@ This is a bounded historical, paper-only, diagnostic replay.
 - Fold fingerprint: `cb57394c9943ca7cfac8bfc82342b6c828fbbf42bbc8a7a2a052baf07f5fa7aa`
 - Training rows: `566`
 - Replay rows: `2`
-- Model artifact fingerprint: `5af07fa9d346e56be92bb0a185effa470de67106b2fb314dd5b37ad2a19bfd79`
-- Maximum absolute parity difference: `2.372644169090633633971E-7`
+- Model artifact fingerprint: `a7cb20849a7da6b1623358b41b44a857f7bf44b3a19b6205643ef1ce67fef413`
+- Maximum absolute parity difference: `0.0000338127446761125390969679`
 - Every bounded row passed: `True`
 
 ## Boundaries

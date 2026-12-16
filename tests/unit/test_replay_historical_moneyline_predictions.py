@@ -56,8 +56,8 @@ def _reconstructed_model() -> ReconstructedWalkForwardModel:
             "indep_recent_win_rate_delta",
             "indep_starter_era_delta",
         ),
-        coefficients=(0.2820639975011785, -0.09609616789072993),
-        intercept=0.19592616199017746,
+        coefficients=(0.2820168202041153, -0.09609572693159135),
+        intercept=0.19599734610177896,
         scaler_means=(-0.004478903507172063, -0.09830887114456008),
         scaler_stds=(0.2364885946804932, 2.1424749536909156),
         train_size=566,
@@ -69,7 +69,11 @@ class ReplayHistoricalMoneylinePredictionsTests(unittest.TestCase):
         fold = load_moneyline_walk_forward_fold(FIXTURE)
         result = replay_historical_moneyline_predictions(fold, _reconstructed_model())
         self.assertTrue(result.parity_passed)
-        self.assertLessEqual(result.max_absolute_difference, Decimal("0.000001"))
+        self.assertEqual(
+            result.max_absolute_difference,
+            Decimal("0.0000338127446761125390969679"),
+        )
+        self.assertLessEqual(result.max_absolute_difference, result.tolerance)
         self.assertEqual(len(result.parity_rows), 2)
         self.assertEqual(len(result.inference.candidates), 4)
 

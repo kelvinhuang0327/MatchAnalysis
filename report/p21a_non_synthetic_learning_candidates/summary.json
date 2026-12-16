@@ -1,9 +1,9 @@
 {
   "assessment_schema_version": "p21a.learning_candidate_assessment.v1",
-  "assessments_jsonl_sha256": "4fcf05a4bc4580b0829567d4b247e735e1d53600693964c972483f651ca33236",
-  "assessments_semantic_fingerprint": "4fcf05a4bc4580b0829567d4b247e735e1d53600693964c972483f651ca33236",
+  "assessments_jsonl_sha256": "fa30139caa936a40fabd21e138d4c8e25dffa280af826361c16a0c4f38dde43a",
+  "assessments_semantic_fingerprint": "fa30139caa936a40fabd21e138d4c8e25dffa280af826361c16a0c4f38dde43a",
   "candidate_schema_version": "p21a.non_synthetic_learning_candidate.v1",
-  "candidates_semantic_fingerprint": "0a0ab24dc6b32ca82070f1e2e4cba6c1be04b3a75add37f959a9311638c16973",
+  "candidates_semantic_fingerprint": "2ac0e1a447b0a301199faf504e231e8be51434bb51c17780e18f3b08675aa300",
   "claims": {
     "model_promoted": false,
     "non_synthetic": true,
@@ -16,18 +16,18 @@
     "training_dataset_claim": false
   },
   "eligible_candidate_ids": [
-    "71fcfe14087b746d1153a6b8d5557f435e4711d7d7bf0015303ddd677117fa13",
-    "9b4575091d5e5ccf65e1d7cc9bbe8a11836877b77c705864120786e1b1ee37fd",
-    "9d6600b40c02f0c8ba4c9674386dbc9b62d341a76721ee36f756afc563587dcd",
-    "c6f22db986cccc44d44a0033395734dbdb036b89bed7cd9aa85c467e3fcbee2e"
+    "2577e72c1e0c6dfa70cb3487e98674c8fefe57e13f6426c9cd3cd9f48ddfc7f3",
+    "8a8b43d51190ded0dcba647bfa9773e58eb92cef80ce898540e2e8f715e26cfd",
+    "988d85332248fb43da4ae15b64e88977bd577ec3580f45d170d082d64eaeb139",
+    "fc5b960d7f9abefcf1771728f8707f7a1ed0955940fd47df9c83de513429cc54"
   ],
   "eligible_count": 4,
   "excluded_count": 0,
   "exclusion_reason_counts": {},
-  "feedback_ledger_fingerprint": "adf320cb91681254ed9ca79467c818406a8d64beaf0631bf61afab1bcb13e087",
-  "learning_candidates_jsonl_sha256": "0461b995befd2974185c9a4dc118ce08b5b7b4a41533b0e4b62a81f1827a4eb8",
+  "feedback_ledger_fingerprint": "0971842a08177bb31ab528476640b043f86c8390e52f24e586c64b5f7d5b4ba3",
+  "learning_candidates_jsonl_sha256": "dbf49153f58c21c494ef0fa0a92353ada78222c916346c779a21371c0afadeda",
   "schema_version": "p21a.non_synthetic_learning_candidates.v1",
-  "source_feedback_jsonl_sha256": "f1912760faa0c29ef1dbd24d759d6ce8b5bcf763c0f2e71e7f9608c76dbedb2a",
+  "source_feedback_jsonl_sha256": "0ff086c14277edd993cd030d66dca6436206ef0f178ce08879b3a00a59f0f07f",
   "source_feedback_row_count": 4,
-  "source_feedback_summary_sha256": "71e8a16f1a36c14dd4c86c7cbec32dffc2ab1be3ef5fa457c0af5240ccd735db"
+  "source_feedback_summary_sha256": "fcd86f1e530693c8107254ce82fb14bc249bcf6446ff92949e89061b4b3d0aab"
 }

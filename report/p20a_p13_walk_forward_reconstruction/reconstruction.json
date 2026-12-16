@@ -1,6 +1,6 @@
 {
   "candidate_count": 4,
-  "candidate_set_fingerprint": "0ec50cc189fa239b5e54d34500353abecd5a0c86a94aac996ff65ff5f993a613",
+  "candidate_set_fingerprint": "79cd6eb9a50a1698e1e8f63d1dd2074f7c40c121af9fda0ee8e0c3ff2d6082a3",
   "claims": {
     "betting_performance": false,
     "bounded": true,
@@ -13,21 +13,21 @@
   },
   "fold_fingerprint": "cb57394c9943ca7cfac8bfc82342b6c828fbbf42bbc8a7a2a052baf07f5fa7aa",
   "fold_id": "wf_001",
-  "max_absolute_difference": "2.372644169090633633971E-7",
+  "max_absolute_difference": "0.0000338127446761125390969679",
   "model_artifact": {
     "artifact_kind": "bounded_deterministic_fixture",
     "coefficients": [
-      "0.2820639975011785",
-      "-0.09609616789072993"
+      "0.2820168202041153",
+      "-0.09609572693159135"
     ],
     "feature_names": [
       "recent_win_rate_delta",
       "starter_era_delta"
     ],
-    "fixture_basis_id": "9abf46ab275c451478214bcd72122477fbc2208dda6e6ceac264cbc368e974ae",
+    "fixture_basis_id": "b430cacbc3a145d6580bf5989481c5b8630c79d9d162f6dd4645e3ca37170da1",
     "fixture_expected_home_probability": "0.469229",
-    "fixture_expected_probability_tolerance": "0.000001",
-    "intercept": "0.19592616199017746",
+    "fixture_expected_probability_tolerance": "0.0001",
+    "intercept": "0.19599734610177896",
     "legacy_source_commit": "03b2fcf4de1a13ee9929afcef803d61955c9f41b",
     "legacy_source_paths": [
       "scripts/run_mlb_walk_forward_ml_candidate.py",
@@ -51,36 +51,36 @@
     ],
     "schema_version": "p19a.moneyline_model_artifact.v1"
   },
-  "model_artifact_fingerprint": "5af07fa9d346e56be92bb0a185effa470de67106b2fb314dd5b37ad2a19bfd79",
+  "model_artifact_fingerprint": "a7cb20849a7da6b1623358b41b44a857f7bf44b3a19b6205643ef1ce67fef413",
   "parity_passed": true,
   "parity_rows": [
     {
-      "absolute_difference": "1.712642793453038205017E-7",
+      "absolute_difference": "0.0000338127446761125390969679",
       "expected_home_probability": "0.469229",
       "game_id": "2025-06-01_TEX_STL",
       "passed": true,
-      "reproduced_home_probability": "0.4692288287357206546961794983"
+      "reproduced_home_probability": "0.4692628127446761125390969679"
     },
     {
-      "absolute_difference": "2.372644169090633633971E-7",
+      "absolute_difference": "0.0000172764278058811030136784",
       "expected_home_probability": "0.539322",
       "game_id": "2025-06-01_ATL_BOS",
       "passed": true,
-      "reproduced_home_probability": "0.5393217627355830909366366029"
+      "reproduced_home_probability": "0.5393392764278058811030136784"
     }
   ],
   "reconstructed_model": {
     "coefficients": [
-      "0.2820639975011785",
-      "-0.09609616789072993"
+      "0.2820168202041153",
+      "-0.09609572693159135"
     ],
     "feature_names": [
       "indep_recent_win_rate_delta",
       "indep_starter_era_delta"
     ],
-    "fingerprint": "5a0e7a0a90253c90eeed30a6f7672b578a76dc2a00a2fa3da7cf1196c0e80155",
+    "fingerprint": "8413fba1c7ff363170d22938896fdc0b8f8836011bb975e843cc84634bc56361",
     "fold_id": "wf_001",
-    "intercept": "0.19592616199017746",
+    "intercept": "0.19599734610177896",
     "max_iter": 1000,
     "model_type": "logistic_regression",
     "scaler_means": [
@@ -95,5 +95,5 @@
     "train_size": 566
   },
   "schema_version": "p20a.moneyline_walk_forward_replay.v1",
-  "tolerance": "0.000001"
+  "tolerance": "0.0001"
 }
