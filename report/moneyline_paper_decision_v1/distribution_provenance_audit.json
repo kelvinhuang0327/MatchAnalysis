@@ -1,0 +1,333 @@
+{
+  "cohorts": {
+    "data_mode": {
+      "PROSPECTIVE": {
+        "bet": {
+          "denominator": 12,
+          "numerator": 0,
+          "percent": "0.00",
+          "status": "AVAILABLE"
+        },
+        "denominator": 12,
+        "no_bet": {
+          "denominator": 12,
+          "numerator": 12,
+          "percent": "100.00",
+          "status": "AVAILABLE"
+        },
+        "reason_counts": {
+          "EV_BELOW_MIN_NET_EV": 8,
+          "PREDICTION_IDENTITY_INVALID": 4
+        }
+      }
+    },
+    "game_type": {
+      "F": {
+        "bet": {
+          "denominator": 12,
+          "numerator": 0,
+          "percent": "0.00",
+          "status": "AVAILABLE"
+        },
+        "denominator": 12,
+        "no_bet": {
+          "denominator": 12,
+          "numerator": 12,
+          "percent": "100.00",
+          "status": "AVAILABLE"
+        },
+        "reason_counts": {
+          "EV_BELOW_MIN_NET_EV": 8,
+          "PREDICTION_IDENTITY_INVALID": 4
+        }
+      }
+    },
+    "model_domain_status": {
+      "POSTSEASON_OR_NON_R_DIAGNOSTIC": {
+        "bet": {
+          "denominator": 12,
+          "numerator": 0,
+          "percent": "0.00",
+          "status": "AVAILABLE"
+        },
+        "denominator": 12,
+        "no_bet": {
+          "denominator": 12,
+          "numerator": 12,
+          "percent": "100.00",
+          "status": "AVAILABLE"
+        },
+        "reason_counts": {
+          "EV_BELOW_MIN_NET_EV": 8,
+          "PREDICTION_IDENTITY_INVALID": 4
+        }
+      }
+    },
+    "selection": {
+      "HOME": {
+        "bet": {
+          "denominator": 12,
+          "numerator": 0,
+          "percent": "0.00",
+          "status": "AVAILABLE"
+        },
+        "denominator": 12,
+        "no_bet": {
+          "denominator": 12,
+          "numerator": 12,
+          "percent": "100.00",
+          "status": "AVAILABLE"
+        },
+        "reason_counts": {
+          "EV_BELOW_MIN_NET_EV": 8,
+          "PREDICTION_IDENTITY_INVALID": 4
+        }
+      }
+    }
+  },
+  "denominator_basis": "decision rows (not unique games)",
+  "distribution": {
+    "bet": {
+      "denominator": 12,
+      "numerator": 0,
+      "percent": "0.00",
+      "status": "AVAILABLE"
+    },
+    "denominator": 12,
+    "no_bet": {
+      "denominator": 12,
+      "numerator": 12,
+      "percent": "100.00",
+      "status": "AVAILABLE"
+    },
+    "reason_counts": {
+      "EV_BELOW_MIN_NET_EV": 8,
+      "PREDICTION_IDENTITY_INVALID": 4
+    }
+  },
+  "not_a_real_fill": true,
+  "paper_only": true,
+  "per_state": [
+    {
+      "bet": {
+        "denominator": 4,
+        "numerator": 0,
+        "percent": "0.00",
+        "status": "AVAILABLE"
+      },
+      "denominator": 4,
+      "no_bet": {
+        "denominator": 4,
+        "numerator": 4,
+        "percent": "100.00",
+        "status": "AVAILABLE"
+      },
+      "reason_counts": {
+        "PREDICTION_IDENTITY_INVALID": 4
+      },
+      "state": "report/moneyline_paper_decision_v1/paper_state.json"
+    },
+    {
+      "bet": {
+        "denominator": 8,
+        "numerator": 0,
+        "percent": "0.00",
+        "status": "AVAILABLE"
+      },
+      "denominator": 8,
+      "no_bet": {
+        "denominator": 8,
+        "numerator": 8,
+        "percent": "100.00",
+        "status": "AVAILABLE"
+      },
+      "reason_counts": {
+        "EV_BELOW_MIN_NET_EV": 8
+      },
+      "state": "report/moneyline_paper_decision_v1/p52a_f_identity_fix_v1/paper_state.json"
+    }
+  ],
+  "period": {
+    "decisions_with_timestamp": {
+      "denominator": 12,
+      "numerator": 12,
+      "percent": "100.00",
+      "status": "AVAILABLE"
+    },
+    "first_decision_at_utc": "2026-09-30T07:22:09.477946Z",
+    "last_decision_at_utc": "2026-09-30T13:30:00Z"
+  },
+  "quote_provenance": {
+    "complete_all_decisions": {
+      "denominator": 12,
+      "numerator": 8,
+      "percent": "66.67",
+      "status": "AVAILABLE"
+    },
+    "complete_bet_decisions": {
+      "denominator": 0,
+      "numerator": 0,
+      "percent": null,
+      "status": "NOT_ENOUGH_DATA"
+    },
+    "complete_with_quote_snapshot": {
+      "denominator": 8,
+      "numerator": 8,
+      "percent": "100.00",
+      "status": "AVAILABLE"
+    },
+    "field_completeness_all_decisions": {
+      "away_decimal_odds": {
+        "denominator": 12,
+        "numerator": 8,
+        "percent": "66.67",
+        "status": "AVAILABLE"
+      },
+      "game_identity": {
+        "denominator": 12,
+        "numerator": 8,
+        "percent": "66.67",
+        "status": "AVAILABLE"
+      },
+      "home_decimal_odds": {
+        "denominator": 12,
+        "numerator": 8,
+        "percent": "66.67",
+        "status": "AVAILABLE"
+      },
+      "market": {
+        "denominator": 12,
+        "numerator": 8,
+        "percent": "66.67",
+        "status": "AVAILABLE"
+      },
+      "market_code": {
+        "denominator": 12,
+        "numerator": 8,
+        "percent": "66.67",
+        "status": "AVAILABLE"
+      },
+      "observed_at_utc": {
+        "denominator": 12,
+        "numerator": 8,
+        "percent": "66.67",
+        "status": "AVAILABLE"
+      },
+      "snapshot_identity": {
+        "denominator": 12,
+        "numerator": 8,
+        "percent": "66.67",
+        "status": "AVAILABLE"
+      },
+      "source": {
+        "denominator": 12,
+        "numerator": 8,
+        "percent": "66.67",
+        "status": "AVAILABLE"
+      },
+      "source_identity": {
+        "denominator": 12,
+        "numerator": 8,
+        "percent": "66.67",
+        "status": "AVAILABLE"
+      }
+    },
+    "incomplete_decisions": 4,
+    "missing_sample_limit": 5,
+    "missing_samples": [
+      {
+        "decision": "NO_BET",
+        "decision_id": "2f18330977c540468de8358ed3b1253de38207a7500d5da58c8f84a921a8c5f3",
+        "missing_fields": [
+          "snapshot_identity",
+          "source",
+          "source_identity",
+          "market",
+          "market_code",
+          "observed_at_utc",
+          "game_identity",
+          "home_decimal_odds",
+          "away_decimal_odds"
+        ],
+        "quote_snapshot_present": false,
+        "reason_code": "PREDICTION_IDENTITY_INVALID",
+        "state": "report/moneyline_paper_decision_v1/paper_state.json"
+      },
+      {
+        "decision": "NO_BET",
+        "decision_id": "4799ffc2ad6900be34a0f3a520a9d62127efd4e06e830bf217538d06994a8d68",
+        "missing_fields": [
+          "snapshot_identity",
+          "source",
+          "source_identity",
+          "market",
+          "market_code",
+          "observed_at_utc",
+          "game_identity",
+          "home_decimal_odds",
+          "away_decimal_odds"
+        ],
+        "quote_snapshot_present": false,
+        "reason_code": "PREDICTION_IDENTITY_INVALID",
+        "state": "report/moneyline_paper_decision_v1/paper_state.json"
+      },
+      {
+        "decision": "NO_BET",
+        "decision_id": "c03f1d7d37602b6580ec4256e12768f1aa814ce137c494cb1aee3e29be70480d",
+        "missing_fields": [
+          "snapshot_identity",
+          "source",
+          "source_identity",
+          "market",
+          "market_code",
+          "observed_at_utc",
+          "game_identity",
+          "home_decimal_odds",
+          "away_decimal_odds"
+        ],
+        "quote_snapshot_present": false,
+        "reason_code": "PREDICTION_IDENTITY_INVALID",
+        "state": "report/moneyline_paper_decision_v1/paper_state.json"
+      },
+      {
+        "decision": "NO_BET",
+        "decision_id": "cad4a0b4983f82261b3af0e4eee2576fcfc424597c15707d0a31ea298fae7a64",
+        "missing_fields": [
+          "snapshot_identity",
+          "source",
+          "source_identity",
+          "market",
+          "market_code",
+          "observed_at_utc",
+          "game_identity",
+          "home_decimal_odds",
+          "away_decimal_odds"
+        ],
+        "quote_snapshot_present": false,
+        "reason_code": "PREDICTION_IDENTITY_INVALID",
+        "state": "report/moneyline_paper_decision_v1/paper_state.json"
+      }
+    ],
+    "required_fields": [
+      "snapshot_identity",
+      "source",
+      "source_identity",
+      "market",
+      "market_code",
+      "observed_at_utc",
+      "game_identity",
+      "home_decimal_odds",
+      "away_decimal_odds"
+    ]
+  },
+  "schema_version": "moneyline_paper_decision_v1.distribution_provenance_audit.v1",
+  "states": [
+    "report/moneyline_paper_decision_v1/paper_state.json",
+    "report/moneyline_paper_decision_v1/p52a_f_identity_fix_v1/paper_state.json"
+  ],
+  "unique_candidate_games": {
+    "denominator": 12,
+    "value": 4
+  },
+  "void_support": "NOT_SUPPORTED_BY_CURRENT_OFFICIAL_RESULT_CONTRACT"
+}
