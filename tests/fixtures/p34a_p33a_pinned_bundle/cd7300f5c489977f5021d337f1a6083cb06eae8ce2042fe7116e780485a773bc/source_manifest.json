@@ -1,0 +1,25 @@
+{
+  "p32a_tsl_acquisition": {
+    "runtime_capture_paths": []
+  },
+  "pinned_snapshot": true,
+  "provenance": "Deterministic pinned fixture constructed 2026-12-16 to replace the ephemeral /tmp P33A live-smoke bundle in P34A tests. It preserves the live-smoke accounting shape (15 official games, 0 predictions, 15 structural rows, 14 source rows, 4 qualified, 10 rejected) with synthetic identities; it is not captured live data and must not be used as evidence about real games or model performance.",
+  "schema_version": "p34a.pinned_snapshot_source.v1",
+  "target_game_ids": [
+    "990001",
+    "990002",
+    "990003",
+    "990004",
+    "990005",
+    "990006",
+    "990007",
+    "990008",
+    "990009",
+    "990010",
+    "990011",
+    "990012",
+    "990013",
+    "990014",
+    "990015"
+  ]
+}

@@ -11,9 +11,15 @@ from match_analysis.interfaces.cli.settle_daily_moneyline_paper_run import (
 )
 
 
-P33A_BUNDLE = Path(
-    "/tmp/matchanalysis-p33a-daily-paper-run/live-smoke-20260812-r3/bundles/"
-    "a646ec0081afde1469f978e20bf98fc90cf21587bcecaa9b5cccb280b46bd569"
+REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
+# Pinned snapshot replacing the ephemeral /tmp P33A live-smoke bundle; see
+# tests/fixtures/p34a_p33a_pinned_bundle/README.md for provenance and limits.
+P33A_BUNDLE = (
+    REPOSITORY_ROOT
+    / "tests"
+    / "fixtures"
+    / "p34a_p33a_pinned_bundle"
+    / "cd7300f5c489977f5021d337f1a6083cb06eae8ce2042fe7116e780485a773bc"
 )
 
 
@@ -30,10 +36,6 @@ class SettleDailyMoneylinePaperRunCliTests(unittest.TestCase):
         )
         self.assertIsNotNone(replay_args.from_bundle)
 
-    @unittest.skipUnless(
-        P33A_BUNDLE.exists(),
-        "P33A live smoke bundle not present",
-    )
     def test_cli_writes_truthful_empty_daily_sample_from_frozen_results(self) -> None:
         with tempfile.TemporaryDirectory(prefix="p34a-cli-") as temporary:
             root = Path(temporary)
