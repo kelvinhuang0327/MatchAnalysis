@@ -18,8 +18,8 @@
     "training_authorized": false,
     "training_dataset_claim": false
   },
-  "feedback_jsonl_sha256": "f1912760faa0c29ef1dbd24d759d6ce8b5bcf763c0f2e71e7f9608c76dbedb2a",
-  "feedback_ledger_fingerprint": "adf320cb91681254ed9ca79467c818406a8d64beaf0631bf61afab1bcb13e087",
+  "feedback_jsonl_sha256": "0ff086c14277edd993cd030d66dca6436206ef0f178ce08879b3a00a59f0f07f",
+  "feedback_ledger_fingerprint": "0971842a08177bb31ab528476640b043f86c8390e52f24e586c64b5f7d5b4ba3",
   "feedback_row_count": 4,
   "historical_provenance": {
     "rows": [
@@ -54,24 +54,24 @@
   "historical_provenance_sha256": "4de5dc553de5875ee2668beedadb6607102f1e73cafaae2c8dc56cd64e4c7188",
   "historical_results_sha256": "039d1de9740d56dd6250d3b9553fdc9be39130f7c8589ecac8a7b883568d82a3",
   "p15c_admission_count": 4,
-  "p15c_admission_result_set_fingerprint": "7b429e0542911a2e49445108d336c1e4d493562adb929edff954b81907b22184",
-  "p15c_snapshot_fingerprint": "14883857dcc52e6953ded8cac45238d4512ae9a7a5121d21c1ac5b79fd3c033f",
+  "p15c_admission_result_set_fingerprint": "bd65999bce0b92159ffd3f6da7d7ce3929d815c5c8aca829373bee237003854d",
+  "p15c_snapshot_fingerprint": "6ab2c84f633c6a08d5ace7b0da2abfb7c7cc5531e0a227602f653b1c5da39776",
   "p16a_attachment_count": 4,
-  "p16a_attachment_set_fingerprint": "90a201bec8f75a64c77c3573467bd746ecb2bd19eb90bb415488a24b181deef0",
+  "p16a_attachment_set_fingerprint": "40e43e3e7644d5efd4a60b1d9af49f3e55e3a6bb2bad49f03938e480312907e4",
   "p16b_evaluation_count": 4,
-  "p16b_evaluation_set_fingerprint": "566ec789a11e4f1f21ea723119fff6e014d6474ce0cf2d678f3bc6cfda53a4df",
-  "p17a_feedback_ledger_fingerprint": "adf320cb91681254ed9ca79467c818406a8d64beaf0631bf61afab1bcb13e087",
-  "p19a_model_artifact_fingerprint": "5af07fa9d346e56be92bb0a185effa470de67106b2fb314dd5b37ad2a19bfd79",
+  "p16b_evaluation_set_fingerprint": "661e328d88b1c835939b8b27405d73424eab090dbd1ada8383bd4ad828531c7e",
+  "p17a_feedback_ledger_fingerprint": "0971842a08177bb31ab528476640b043f86c8390e52f24e586c64b5f7d5b4ba3",
+  "p19a_model_artifact_fingerprint": "a7cb20849a7da6b1623358b41b44a857f7bf44b3a19b6205643ef1ce67fef413",
   "p20a_fold_id": "wf_001",
   "p20a_fold_sha256": "72bc146d79e271e60c2d0b5de5ee95a805faa6b75044667d0cdc82618e35a3d6",
-  "p20a_model_fingerprint": "5a0e7a0a90253c90eeed30a6f7672b578a76dc2a00a2fa3da7cf1196c0e80155",
-  "p20a_prediction_sha256": "0aeee05fb8f8ccdcbe963cbb695e36bf732d55c84f8a66bbe362f628d2ef88cb",
-  "p20a_reconstruction_sha256": "49d0869217b330b24e164ede8f3b6ee9145910ef1b4024a869287e32f79d8117",
-  "p20a_summary_sha256": "09ef792333461202f2cf3b44c20e219e6268ee89f35416a457060ab6f0a172a7",
+  "p20a_model_fingerprint": "8413fba1c7ff363170d22938896fdc0b8f8836011bb975e843cc84634bc56361",
+  "p20a_prediction_sha256": "e1fe34092c9879eda3679703c0788aabdcede1c547aa14bbc37d57448b5a41df",
+  "p20a_reconstruction_sha256": "384ebf1593fb857b5e524c1297d0e8b2b5a905136259b040bd19d40402e41a4e",
+  "p20a_summary_sha256": "42b40dd44d02f163e34e3219be7306284753b0bf7d974616f3e1f2cb54e0b0f1",
   "replay_game_ids": [
     "2025-06-01_ATL_BOS",
     "2025-06-01_TEX_STL"
   ],
-  "report_sha256": "597dddaf1f7db455c6f841157faa5a82c34375dbac6400a9aa14cb0f4088eff7",
+  "report_sha256": "85236db81119bffc14fc19d4c79e3542c6f4d1bbba4f157accceef6d04978551",
   "schema_version": "p20b.first_non_synthetic_historical_feedback.v1"
 }

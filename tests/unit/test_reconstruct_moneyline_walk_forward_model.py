@@ -27,9 +27,9 @@ FIXTURE = (
 )
 
 # Fitted by the pinned legacy fit runtime of the macOS CI job. No numpy,
-# scikit-learn or scipy build reproduces the original P20A coefficients
-# (report/p20a_p13_walk_forward_reconstruction, fingerprint 5a0e7a0a...) bit
-# for bit; on this runtime the coefficients and intercept differ by at most
+# scikit-learn or scipy build reproduces the original legacy coefficients
+# (fingerprint 5a0e7a0a...) bit for bit; on this runtime the coefficients
+# and intercept differ from that legacy fit by at most
 # 7.12e-5 absolute (3.63e-4 relative), and the scaler is identical.
 EXPECTED_PROJECTION = {
     "fold_id": "wf_001",

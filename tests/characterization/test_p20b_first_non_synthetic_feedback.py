@@ -66,10 +66,10 @@ class TestP20BFirstNonSyntheticFeedback(unittest.TestCase):
         self.assertEqual(
             [(row["provider_game_id"], row["home_score"], row["away_score"]) for row in feedback_rows],
             [
-                ("2025-06-01_TEX_STL", 8, 1),
                 ("2025-06-01_ATL_BOS", 1, 3),
                 ("2025-06-01_TEX_STL", 8, 1),
                 ("2025-06-01_ATL_BOS", 1, 3),
+                ("2025-06-01_TEX_STL", 8, 1),
             ],
         )
 

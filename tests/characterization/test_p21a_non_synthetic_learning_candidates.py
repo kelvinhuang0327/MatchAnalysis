@@ -35,11 +35,11 @@ class P21ANonSyntheticLearningCandidatesCharacterizationTests(unittest.TestCase)
         self.assertEqual(len(result.candidates), 4)
         self.assertEqual(
             result.source_feedback_jsonl_sha256,
-            "f1912760faa0c29ef1dbd24d759d6ce8b5bcf763c0f2e71e7f9608c76dbedb2a",
+            "0ff086c14277edd993cd030d66dca6436206ef0f178ce08879b3a00a59f0f07f",
         )
         self.assertEqual(
             result.source_feedback_ledger_fingerprint,
-            "adf320cb91681254ed9ca79467c818406a8d64beaf0631bf61afab1bcb13e087",
+            "0971842a08177bb31ab528476640b043f86c8390e52f24e586c64b5f7d5b4ba3",
         )
         self.assertEqual(
             summary["p17a_feedback_ledger_fingerprint"],

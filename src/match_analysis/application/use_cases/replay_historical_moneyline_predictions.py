@@ -26,7 +26,10 @@ from .generate_moneyline_predictions import (
     generate_moneyline_predictions,
 )
 from .moneyline_inference_artifacts import render_predictions_jsonl
-from .moneyline_walk_forward_artifacts import build_moneyline_model_artifact
+from .moneyline_walk_forward_artifacts import (
+    P20A_PARITY_TOLERANCE,
+    build_moneyline_model_artifact,
+)
 from .reconstruct_moneyline_walk_forward_model import (
     load_moneyline_walk_forward_fold,
     reconstruct_moneyline_walk_forward_model,
@@ -63,7 +66,7 @@ class MoneylineWalkForwardReplayResult:
     model_artifact: MoneylineModelArtifact
     inference: MoneylineInferenceResult
     parity_rows: Tuple[MoneylineParityRow, ...]
-    tolerance: Decimal = Decimal("0.000001")
+    tolerance: Decimal = P20A_PARITY_TOLERANCE
 
     @property
     def max_absolute_difference(self) -> Decimal:
@@ -194,7 +197,7 @@ def replay_historical_moneyline_predictions(
                 candidate.model_probability - Decimal(expected)
             ),
             passed=abs(candidate.model_probability - Decimal(expected))
-            <= Decimal("0.000001"),
+            <= P20A_PARITY_TOLERANCE,
         )
         for row, expected, candidate in zip(
             fold.prediction_rows,

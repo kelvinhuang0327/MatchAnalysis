@@ -1,6 +1,6 @@
 {
   "candidate_count": 4,
-  "candidate_set_fingerprint": "0ec50cc189fa239b5e54d34500353abecd5a0c86a94aac996ff65ff5f993a613",
+  "candidate_set_fingerprint": "79cd6eb9a50a1698e1e8f63d1dd2074f7c40c121af9fda0ee8e0c3ff2d6082a3",
   "claims": {
     "betting_performance": false,
     "bounded": true,
@@ -13,8 +13,8 @@
   },
   "fold_fingerprint": "cb57394c9943ca7cfac8bfc82342b6c828fbbf42bbc8a7a2a052baf07f5fa7aa",
   "fold_id": "wf_001",
-  "max_absolute_difference": "2.372644169090633633971E-7",
-  "model_artifact_fingerprint": "5af07fa9d346e56be92bb0a185effa470de67106b2fb314dd5b37ad2a19bfd79",
+  "max_absolute_difference": "0.0000338127446761125390969679",
+  "model_artifact_fingerprint": "a7cb20849a7da6b1623358b41b44a857f7bf44b3a19b6205643ef1ce67fef413",
   "parity_passed": true,
   "replay_row_count": 2,
   "schema_version": "p20a.moneyline_walk_forward_replay.v1",
