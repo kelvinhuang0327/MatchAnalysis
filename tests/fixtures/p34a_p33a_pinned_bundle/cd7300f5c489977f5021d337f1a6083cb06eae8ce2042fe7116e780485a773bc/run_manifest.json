@@ -1,0 +1,595 @@
+{
+  "acquisition": {
+    "canonical_history_mutated": false,
+    "capture_paths": [],
+    "fetched_at_utc": "2026-08-12T02:00:00Z",
+    "official_overlap_game_count": 4,
+    "official_target_game_count": 15,
+    "operation": "ACQUIRE_TSL_MONEYLINE_SNAPSHOT",
+    "qualified_non_overlap_count": 0,
+    "qualified_observation_count": 4,
+    "rejected_row_count": 10,
+    "rejection_reason_counts": {
+      "PINNED_FIXTURE_REJECTED": 10
+    },
+    "schedule_url": "pinned-fixture://mlb/schedule",
+    "selection_started_at_utc": "2026-08-12T01:59:00Z",
+    "source_payload_sha256": {
+      "pinned_fixture": "880ea989c5d15a1c21106465437e8e7e2be5071364f0f2034137b97039b42a30"
+    },
+    "source_row_count": 14,
+    "target_date": "2026-08-12",
+    "truthful_acquisition_time": false
+  },
+  "analysis": {
+    "analysis_jsonl_sha256": "d687e0163c3cdf97f558f5b9cf3ce630ddbc6fc4d727e43238d20aa20bdfcb33",
+    "p30a_run_id": "b85c25676d5c6c8b14948c5ca7f04488f2f2c4b2c3d3df6c14c5b497cff0706d",
+    "p30a_summary": {
+      "analysis_set_fingerprint": "d687e0163c3cdf97f558f5b9cf3ce630ddbc6fc4d727e43238d20aa20bdfcb33",
+      "claims": {
+        "profitability_claim": false,
+        "real_betting_recommendation": false,
+        "settlement_included": false,
+        "staking_implemented": false
+      },
+      "crosswalk_unresolved_count": 0,
+      "edge_available_count": 0,
+      "feature_unavailable_count": 15,
+      "operation": "MONEYLINE_PAPER_ANALYSIS_RUN",
+      "price_unavailable_pre_cutoff_count": 0,
+      "raw_game_count": 15,
+      "run_id": "b85c25676d5c6c8b14948c5ca7f04488f2f2c4b2c3d3df6c14c5b497cff0706d",
+      "schema_version": "p30a.moneyline_paper_analysis.v1",
+      "structural_status_counts": {
+        "CROSSWALK_UNRESOLVED": 0,
+        "EDGE_AVAILABLE": 0,
+        "FEATURE_UNAVAILABLE": 15,
+        "PRICE_UNAVAILABLE_PRE_CUTOFF": 0
+      }
+    },
+    "summary_json_sha256": "28414551b1dbd907c730e22efb08ce444bf44efa4f73772567b5460386c3e87f"
+  },
+  "analysis_contract_version": "p30a.moneyline_paper_analysis.v1",
+  "bundle_fingerprint": "230735cfec8a036113f9eb930506b420d1dbfdc932e59db90edb6525e0df5113",
+  "bundle_schema_version": "p33a.daily_moneyline_paper_run_bundle.v1",
+  "capture_paths": [],
+  "frozen_before_analysis": true,
+  "frozen_input_sha256": {
+    "mlb_source_snapshot.jsonl": "f83cfb27768900aca4e3ea14fb885c6779a1d1aacf127b3380a492ee44977cb9",
+    "pitcher_game_logs.jsonl": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source_manifest.json": "8f12b5348b36ca160d47498609204fef641f1d83c9a76eb3c5f6b751ec08393c",
+    "target_boxscores.jsonl": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "tsl_source_snapshot.jsonl": "36e5068c3905ad553cf72f5f2a68760e589ec38ac345af967ea891eacc624423"
+  },
+  "model": {
+    "model_fingerprint": "2e260f323e39880335f8d849ee8b83586b91e7bd9d4fa44127f530d6a931bf2e",
+    "model_id": "p22b_moneyline_logistic_challenger_v1_05f9b31c608e1630",
+    "promoted": true,
+    "promotion_scope": "paper_only"
+  },
+  "network_used_by_replay": false,
+  "operation": "RUN_DAILY_MONEYLINE_PAPER_ANALYSIS",
+  "pinned_snapshot": true,
+  "run_fingerprint": "cd7300f5c489977f5021d337f1a6083cb06eae8ce2042fe7116e780485a773bc",
+  "run_id": "cd7300f5c489977f5021d337f1a6083cb06eae8ce2042fe7116e780485a773bc",
+  "run_manifest_fingerprint": "d0e00ee7668c4b692a6d214825f963f3a9ea15ccf2c41fa2143362b6573c414f",
+  "schema_version": "p33a.daily_moneyline_paper_run.v1",
+  "source_authority": {
+    "domain": "mlb.com",
+    "provider": "MLB_STATS_API",
+    "schedule_url": "pinned-fixture://mlb/schedule",
+    "source_manifest_schema_version": "p34a.pinned_snapshot_source.v1"
+  },
+  "source_manifest_fingerprint": "dde0068bcac2a8de4d3edbb461e27ba135450d834a9263873c93a293a968c2ee",
+  "source_snapshot": {
+    "official_target_game_count": 15,
+    "official_target_membership": [
+      {
+        "away_team": {
+          "abbreviation": "A01",
+          "id": 990201,
+          "name": "Pinned Away 01"
+        },
+        "game_number": 1,
+        "home_team": {
+          "abbreviation": "H01",
+          "id": 990101,
+          "name": "Pinned Home 01"
+        },
+        "official_date": "2026-08-12",
+        "provider_game_id": "990001",
+        "scheduled_start_utc": "2026-08-12T21:07:00Z"
+      },
+      {
+        "away_team": {
+          "abbreviation": "A02",
+          "id": 990202,
+          "name": "Pinned Away 02"
+        },
+        "game_number": 1,
+        "home_team": {
+          "abbreviation": "H02",
+          "id": 990102,
+          "name": "Pinned Home 02"
+        },
+        "official_date": "2026-08-12",
+        "provider_game_id": "990002",
+        "scheduled_start_utc": "2026-08-12T21:14:00Z"
+      },
+      {
+        "away_team": {
+          "abbreviation": "A03",
+          "id": 990203,
+          "name": "Pinned Away 03"
+        },
+        "game_number": 1,
+        "home_team": {
+          "abbreviation": "H03",
+          "id": 990103,
+          "name": "Pinned Home 03"
+        },
+        "official_date": "2026-08-12",
+        "provider_game_id": "990003",
+        "scheduled_start_utc": "2026-08-12T21:21:00Z"
+      },
+      {
+        "away_team": {
+          "abbreviation": "A04",
+          "id": 990204,
+          "name": "Pinned Away 04"
+        },
+        "game_number": 1,
+        "home_team": {
+          "abbreviation": "H04",
+          "id": 990104,
+          "name": "Pinned Home 04"
+        },
+        "official_date": "2026-08-12",
+        "provider_game_id": "990004",
+        "scheduled_start_utc": "2026-08-12T21:28:00Z"
+      },
+      {
+        "away_team": {
+          "abbreviation": "A05",
+          "id": 990205,
+          "name": "Pinned Away 05"
+        },
+        "game_number": 1,
+        "home_team": {
+          "abbreviation": "H05",
+          "id": 990105,
+          "name": "Pinned Home 05"
+        },
+        "official_date": "2026-08-12",
+        "provider_game_id": "990005",
+        "scheduled_start_utc": "2026-08-12T21:35:00Z"
+      },
+      {
+        "away_team": {
+          "abbreviation": "A09",
+          "id": 990209,
+          "name": "Pinned Away 09"
+        },
+        "game_number": 1,
+        "home_team": {
+          "abbreviation": "H09",
+          "id": 990109,
+          "name": "Pinned Home 09"
+        },
+        "official_date": "2026-08-12",
+        "provider_game_id": "990009",
+        "scheduled_start_utc": "2026-08-12T22:03:00Z"
+      },
+      {
+        "away_team": {
+          "abbreviation": "A10",
+          "id": 990210,
+          "name": "Pinned Away 10"
+        },
+        "game_number": 1,
+        "home_team": {
+          "abbreviation": "H10",
+          "id": 990110,
+          "name": "Pinned Home 10"
+        },
+        "official_date": "2026-08-12",
+        "provider_game_id": "990010",
+        "scheduled_start_utc": "2026-08-12T22:10:00Z"
+      },
+      {
+        "away_team": {
+          "abbreviation": "A11",
+          "id": 990211,
+          "name": "Pinned Away 11"
+        },
+        "game_number": 1,
+        "home_team": {
+          "abbreviation": "H11",
+          "id": 990111,
+          "name": "Pinned Home 11"
+        },
+        "official_date": "2026-08-12",
+        "provider_game_id": "990011",
+        "scheduled_start_utc": "2026-08-12T22:17:00Z"
+      },
+      {
+        "away_team": {
+          "abbreviation": "A06",
+          "id": 990206,
+          "name": "Pinned Away 06"
+        },
+        "game_number": 1,
+        "home_team": {
+          "abbreviation": "H06",
+          "id": 990106,
+          "name": "Pinned Home 06"
+        },
+        "official_date": "2026-08-12",
+        "provider_game_id": "990006",
+        "scheduled_start_utc": "2026-08-12T22:42:00Z"
+      },
+      {
+        "away_team": {
+          "abbreviation": "A07",
+          "id": 990207,
+          "name": "Pinned Away 07"
+        },
+        "game_number": 1,
+        "home_team": {
+          "abbreviation": "H07",
+          "id": 990107,
+          "name": "Pinned Home 07"
+        },
+        "official_date": "2026-08-12",
+        "provider_game_id": "990007",
+        "scheduled_start_utc": "2026-08-12T22:49:00Z"
+      },
+      {
+        "away_team": {
+          "abbreviation": "A08",
+          "id": 990208,
+          "name": "Pinned Away 08"
+        },
+        "game_number": 1,
+        "home_team": {
+          "abbreviation": "H08",
+          "id": 990108,
+          "name": "Pinned Home 08"
+        },
+        "official_date": "2026-08-12",
+        "provider_game_id": "990008",
+        "scheduled_start_utc": "2026-08-12T22:56:00Z"
+      },
+      {
+        "away_team": {
+          "abbreviation": "A12",
+          "id": 990212,
+          "name": "Pinned Away 12"
+        },
+        "game_number": 1,
+        "home_team": {
+          "abbreviation": "H12",
+          "id": 990112,
+          "name": "Pinned Home 12"
+        },
+        "official_date": "2026-08-12",
+        "provider_game_id": "990012",
+        "scheduled_start_utc": "2026-08-12T23:24:00Z"
+      },
+      {
+        "away_team": {
+          "abbreviation": "A13",
+          "id": 990213,
+          "name": "Pinned Away 13"
+        },
+        "game_number": 1,
+        "home_team": {
+          "abbreviation": "H13",
+          "id": 990113,
+          "name": "Pinned Home 13"
+        },
+        "official_date": "2026-08-12",
+        "provider_game_id": "990013",
+        "scheduled_start_utc": "2026-08-12T23:31:00Z"
+      },
+      {
+        "away_team": {
+          "abbreviation": "A14",
+          "id": 990214,
+          "name": "Pinned Away 14"
+        },
+        "game_number": 1,
+        "home_team": {
+          "abbreviation": "H14",
+          "id": 990114,
+          "name": "Pinned Home 14"
+        },
+        "official_date": "2026-08-12",
+        "provider_game_id": "990014",
+        "scheduled_start_utc": "2026-08-12T23:38:00Z"
+      },
+      {
+        "away_team": {
+          "abbreviation": "A15",
+          "id": 990215,
+          "name": "Pinned Away 15"
+        },
+        "game_number": 1,
+        "home_team": {
+          "abbreviation": "H15",
+          "id": 990115,
+          "name": "Pinned Home 15"
+        },
+        "official_date": "2026-08-12",
+        "provider_game_id": "990015",
+        "scheduled_start_utc": "2026-08-12T23:45:00Z"
+      }
+    ],
+    "tsl_normalized_rows_sha256": "36e5068c3905ad553cf72f5f2a68760e589ec38ac345af967ea891eacc624423",
+    "tsl_payload_sha256": {
+      "pinned_fixture": "880ea989c5d15a1c21106465437e8e7e2be5071364f0f2034137b97039b42a30"
+    },
+    "tsl_raw_capture_sha256": "25f9d58d84523d9f0050376e0b27988d9f102d7cc2668e0800d184899c1ffd2b",
+    "tsl_selected_rows_sha256": "36e5068c3905ad553cf72f5f2a68760e589ec38ac345af967ea891eacc624423"
+  },
+  "target_date": "2026-08-12",
+  "target_game_ids": [
+    "990001",
+    "990002",
+    "990003",
+    "990004",
+    "990005",
+    "990009",
+    "990010",
+    "990011",
+    "990006",
+    "990007",
+    "990008",
+    "990012",
+    "990013",
+    "990014",
+    "990015"
+  ],
+  "target_game_membership": [
+    {
+      "away_team": {
+        "abbreviation": "A01",
+        "id": 990201,
+        "name": "Pinned Away 01"
+      },
+      "game_number": 1,
+      "home_team": {
+        "abbreviation": "H01",
+        "id": 990101,
+        "name": "Pinned Home 01"
+      },
+      "official_date": "2026-08-12",
+      "provider_game_id": "990001",
+      "scheduled_start_utc": "2026-08-12T21:07:00Z"
+    },
+    {
+      "away_team": {
+        "abbreviation": "A02",
+        "id": 990202,
+        "name": "Pinned Away 02"
+      },
+      "game_number": 1,
+      "home_team": {
+        "abbreviation": "H02",
+        "id": 990102,
+        "name": "Pinned Home 02"
+      },
+      "official_date": "2026-08-12",
+      "provider_game_id": "990002",
+      "scheduled_start_utc": "2026-08-12T21:14:00Z"
+    },
+    {
+      "away_team": {
+        "abbreviation": "A03",
+        "id": 990203,
+        "name": "Pinned Away 03"
+      },
+      "game_number": 1,
+      "home_team": {
+        "abbreviation": "H03",
+        "id": 990103,
+        "name": "Pinned Home 03"
+      },
+      "official_date": "2026-08-12",
+      "provider_game_id": "990003",
+      "scheduled_start_utc": "2026-08-12T21:21:00Z"
+    },
+    {
+      "away_team": {
+        "abbreviation": "A04",
+        "id": 990204,
+        "name": "Pinned Away 04"
+      },
+      "game_number": 1,
+      "home_team": {
+        "abbreviation": "H04",
+        "id": 990104,
+        "name": "Pinned Home 04"
+      },
+      "official_date": "2026-08-12",
+      "provider_game_id": "990004",
+      "scheduled_start_utc": "2026-08-12T21:28:00Z"
+    },
+    {
+      "away_team": {
+        "abbreviation": "A05",
+        "id": 990205,
+        "name": "Pinned Away 05"
+      },
+      "game_number": 1,
+      "home_team": {
+        "abbreviation": "H05",
+        "id": 990105,
+        "name": "Pinned Home 05"
+      },
+      "official_date": "2026-08-12",
+      "provider_game_id": "990005",
+      "scheduled_start_utc": "2026-08-12T21:35:00Z"
+    },
+    {
+      "away_team": {
+        "abbreviation": "A09",
+        "id": 990209,
+        "name": "Pinned Away 09"
+      },
+      "game_number": 1,
+      "home_team": {
+        "abbreviation": "H09",
+        "id": 990109,
+        "name": "Pinned Home 09"
+      },
+      "official_date": "2026-08-12",
+      "provider_game_id": "990009",
+      "scheduled_start_utc": "2026-08-12T22:03:00Z"
+    },
+    {
+      "away_team": {
+        "abbreviation": "A10",
+        "id": 990210,
+        "name": "Pinned Away 10"
+      },
+      "game_number": 1,
+      "home_team": {
+        "abbreviation": "H10",
+        "id": 990110,
+        "name": "Pinned Home 10"
+      },
+      "official_date": "2026-08-12",
+      "provider_game_id": "990010",
+      "scheduled_start_utc": "2026-08-12T22:10:00Z"
+    },
+    {
+      "away_team": {
+        "abbreviation": "A11",
+        "id": 990211,
+        "name": "Pinned Away 11"
+      },
+      "game_number": 1,
+      "home_team": {
+        "abbreviation": "H11",
+        "id": 990111,
+        "name": "Pinned Home 11"
+      },
+      "official_date": "2026-08-12",
+      "provider_game_id": "990011",
+      "scheduled_start_utc": "2026-08-12T22:17:00Z"
+    },
+    {
+      "away_team": {
+        "abbreviation": "A06",
+        "id": 990206,
+        "name": "Pinned Away 06"
+      },
+      "game_number": 1,
+      "home_team": {
+        "abbreviation": "H06",
+        "id": 990106,
+        "name": "Pinned Home 06"
+      },
+      "official_date": "2026-08-12",
+      "provider_game_id": "990006",
+      "scheduled_start_utc": "2026-08-12T22:42:00Z"
+    },
+    {
+      "away_team": {
+        "abbreviation": "A07",
+        "id": 990207,
+        "name": "Pinned Away 07"
+      },
+      "game_number": 1,
+      "home_team": {
+        "abbreviation": "H07",
+        "id": 990107,
+        "name": "Pinned Home 07"
+      },
+      "official_date": "2026-08-12",
+      "provider_game_id": "990007",
+      "scheduled_start_utc": "2026-08-12T22:49:00Z"
+    },
+    {
+      "away_team": {
+        "abbreviation": "A08",
+        "id": 990208,
+        "name": "Pinned Away 08"
+      },
+      "game_number": 1,
+      "home_team": {
+        "abbreviation": "H08",
+        "id": 990108,
+        "name": "Pinned Home 08"
+      },
+      "official_date": "2026-08-12",
+      "provider_game_id": "990008",
+      "scheduled_start_utc": "2026-08-12T22:56:00Z"
+    },
+    {
+      "away_team": {
+        "abbreviation": "A12",
+        "id": 990212,
+        "name": "Pinned Away 12"
+      },
+      "game_number": 1,
+      "home_team": {
+        "abbreviation": "H12",
+        "id": 990112,
+        "name": "Pinned Home 12"
+      },
+      "official_date": "2026-08-12",
+      "provider_game_id": "990012",
+      "scheduled_start_utc": "2026-08-12T23:24:00Z"
+    },
+    {
+      "away_team": {
+        "abbreviation": "A13",
+        "id": 990213,
+        "name": "Pinned Away 13"
+      },
+      "game_number": 1,
+      "home_team": {
+        "abbreviation": "H13",
+        "id": 990113,
+        "name": "Pinned Home 13"
+      },
+      "official_date": "2026-08-12",
+      "provider_game_id": "990013",
+      "scheduled_start_utc": "2026-08-12T23:31:00Z"
+    },
+    {
+      "away_team": {
+        "abbreviation": "A14",
+        "id": 990214,
+        "name": "Pinned Away 14"
+      },
+      "game_number": 1,
+      "home_team": {
+        "abbreviation": "H14",
+        "id": 990114,
+        "name": "Pinned Home 14"
+      },
+      "official_date": "2026-08-12",
+      "provider_game_id": "990014",
+      "scheduled_start_utc": "2026-08-12T23:38:00Z"
+    },
+    {
+      "away_team": {
+        "abbreviation": "A15",
+        "id": 990215,
+        "name": "Pinned Away 15"
+      },
+      "game_number": 1,
+      "home_team": {
+        "abbreviation": "H15",
+        "id": 990115,
+        "name": "Pinned Home 15"
+      },
+      "official_date": "2026-08-12",
+      "provider_game_id": "990015",
+      "scheduled_start_utc": "2026-08-12T23:45:00Z"
+    }
+  ]
+}

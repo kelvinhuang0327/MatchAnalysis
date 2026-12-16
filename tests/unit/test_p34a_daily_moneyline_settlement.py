@@ -30,9 +30,14 @@ from match_analysis.application.use_cases.settle_daily_moneyline_paper_run impor
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
-P33A_BUNDLE = Path(
-    "/tmp/matchanalysis-p33a-daily-paper-run/live-smoke-20260812-r3/bundles/"
-    "a646ec0081afde1469f978e20bf98fc90cf21587bcecaa9b5cccb280b46bd569"
+# Pinned snapshot replacing the ephemeral /tmp P33A live-smoke bundle; see
+# tests/fixtures/p34a_p33a_pinned_bundle/README.md for provenance and limits.
+P33A_BUNDLE = (
+    REPOSITORY_ROOT
+    / "tests"
+    / "fixtures"
+    / "p34a_p33a_pinned_bundle"
+    / "cd7300f5c489977f5021d337f1a6083cb06eae8ce2042fe7116e780485a773bc"
 )
 
 
@@ -174,10 +179,6 @@ def _authority(final_results: bytes) -> dict[str, object]:
 
 
 class P34ADailySettlementTests(unittest.TestCase):
-    @unittest.skipUnless(
-        P33A_BUNDLE.exists(),
-        "P33A live smoke bundle not present",
-    )
     def test_frozen_p33a_authority_is_loaded_without_regeneration(self) -> None:
         authority = load_p33a_authority(P33A_BUNDLE)
 
@@ -321,11 +322,7 @@ class P34ADailySettlementTests(unittest.TestCase):
         )
         self.assertIn("small", render_p34a_report(first).decode("utf-8"))
 
-    @unittest.skipUnless(
-        P33A_BUNDLE.exists(),
-        "P33A live smoke bundle not present",
-    )
-    def test_actual_bundle_replay_materializes_zero_prediction_feedback(self) -> None:
+    def test_pinned_bundle_replay_materializes_zero_prediction_feedback(self) -> None:
         final_results = b""
         authority = _authority(final_results)
         authority.update(
