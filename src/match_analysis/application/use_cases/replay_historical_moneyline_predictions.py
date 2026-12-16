@@ -170,7 +170,11 @@ def replay_historical_moneyline_predictions(
     """Run selected rows through P19A and compare every bounded HOME output."""
 
     if model_artifact is None:
-        model_artifact = build_moneyline_model_artifact(fold, model)
+        model_artifact = build_moneyline_model_artifact(
+            fold,
+            model,
+            fixture_expected_probability_tolerance=P20A_PARITY_TOLERANCE,
+        )
     snapshots = tuple(_snapshot_for_row(fold, row) for row in fold.prediction_rows)
     first_as_of = datetime.fromisoformat(
         fold.prediction_rows[0].date + "T00:00:00+00:00"

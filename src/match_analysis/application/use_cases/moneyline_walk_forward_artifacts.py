@@ -23,6 +23,9 @@ P20A_ARTIFACT_SCHEMA_VERSION = "p20a.moneyline_walk_forward_artifact.v1"
 # fit (5a0e7a0a...) by at most 7.12e-5; the bounded replay probabilities
 # therefore differ from the legacy values by at most 3.38e-5. This tolerance
 # covers that re-baseline while staying far below any diagnostic threshold.
+# It is scoped to the P20A replay: other folds built through
+# build_moneyline_model_artifact keep the legacy 1e-6 fixture tolerance, so
+# their committed artifact fingerprints (P21B/P23A) do not drift.
 P20A_PARITY_TOLERANCE = Decimal("0.0001")
 
 
@@ -45,6 +48,7 @@ def _decimal(value: float) -> Decimal:
 def build_moneyline_model_artifact(
     fold: MoneylineWalkForwardFold,
     model: ReconstructedWalkForwardModel,
+    fixture_expected_probability_tolerance: Decimal = Decimal("0.000001"),
 ):
     """Compose fitted P20A state into the existing P19A ModelArtifact contract."""
 
@@ -75,7 +79,7 @@ def build_moneyline_model_artifact(
         fixture_expected_home_probability=Decimal(
             fold.expected_home_probabilities[0]
         ),
-        fixture_expected_probability_tolerance=P20A_PARITY_TOLERANCE,
+        fixture_expected_probability_tolerance=fixture_expected_probability_tolerance,
     )
 
 
