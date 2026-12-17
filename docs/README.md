@@ -3,6 +3,7 @@
 - [ADR-0001: Modular monolith and migration boundary](decisions/ADR-0001-modular-monolith-and-migration-boundary.md)
 - [Settlement and evaluation disclosure template](settlement-evaluation-disclosure-template.md)
 - [Settlement contract (current behavior)](settlement-contract.md)
+- [Reproducibility provenance, pinned fixtures, and runtime pin policy](reproducibility-provenance.md)
 
 ## Known limitations
 
