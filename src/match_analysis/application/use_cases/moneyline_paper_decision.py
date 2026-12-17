@@ -45,6 +45,39 @@ SETTLEMENT_WIN = "WIN"
 SETTLEMENT_LOSS = "LOSS"
 SETTLEMENT_VOID = "VOID"
 PAPER_STAKE_UNITS = Decimal("1")
+BET_REASON_CODE = "EV_THRESHOLD_MET"
+# Every reason a NO_BET decision can carry, in decision-path order.  This
+# registry is the fail-closed contract: caller-supplied missing-quote and
+# per-game issue reasons outside it are rejected instead of being recorded
+# as unclassifiable decisions, and the D3 audit checks each entry has a
+# table-driven test that actually triggers it.
+NO_BET_REASON_CODES = (
+    "CONFIG_MISSING",
+    "PREDICTION_AUTHORITY_MISSING",
+    "PREDICTION_SELECTION_INVALID",
+    "PREDICTION_PROBABILITY_INVALID",
+    "PREDICTION_MARKET_MISMATCH",
+    "PREDICTION_IDENTITY_INVALID",
+    "PREDICTION_TIME_INVALID",
+    "GAME_ALREADY_STARTED",
+    "PREDICTION_NOT_PREEXISTING",
+    "ODDS_SOURCE_NOT_CONFIGURED",
+    "ODDS_SOURCE_UNAVAILABLE",
+    "QUOTE_MISSING",
+    "QUOTE_AMBIGUOUS",
+    "QUOTE_OFFICIAL_CROSSWALK_AMBIGUOUS",
+    "QUOTE_PROVENANCE_MISSING",
+    "FIXTURE_QUOTE_NOT_PROSPECTIVE",
+    "QUOTE_MARKET_MISMATCH",
+    "QUOTE_IDENTITY_MISMATCH",
+    "QUOTE_TIMESTAMP_INVALID",
+    "QUOTE_NOT_PREGAME",
+    "QUOTE_FROM_FUTURE",
+    "QUOTE_EXPIRED",
+    "QUOTE_ODDS_INVALID",
+    "EV_BELOW_MIN_NET_EV",
+    "POSITION_ALREADY_EXISTS",
+)
 
 
 def _canonical_json_bytes(value: Any) -> bytes:
@@ -507,10 +540,15 @@ def _base_decision(
         except ValueError:
             reason = "QUOTE_TIMESTAMP_INVALID"
         if reason is None and decision_time is not None and observed_at is not None:
-            if observed_at > decision_time:
-                reason = "QUOTE_FROM_FUTURE"
-            elif game_start is not None and observed_at >= game_start:
+            # NOT_PREGAME first: decision_time < game_start here (otherwise
+            # GAME_ALREADY_STARTED fired), so a quote observed at/after the
+            # start is also after the decision and would otherwise always
+            # be misclassified as QUOTE_FROM_FUTURE, leaving this reason
+            # unreachable.
+            if game_start is not None and observed_at >= game_start:
                 reason = "QUOTE_NOT_PREGAME"
+            elif observed_at > decision_time:
+                reason = "QUOTE_FROM_FUTURE"
             elif (decision_time - observed_at).total_seconds() > int(config.max_quote_age_seconds or 0):
                 reason = "QUOTE_EXPIRED"
 
@@ -560,7 +598,7 @@ def _base_decision(
             "policy_parameters": config.to_payload(),
             "estimated_net_ev": _decimal_text(estimated_ev),
             "decision": DECISION_BET if accepted else DECISION_NO_BET,
-            "reason_code": "EV_THRESHOLD_MET" if accepted else reason,
+            "reason_code": BET_REASON_CODE if accepted else reason,
             "data_mode": data_mode,
         },
         selected_odds,
@@ -971,6 +1009,13 @@ def run_moneyline_paper_decision(
     settled_time = _timestamp(settled_at_utc, field="settled_at_utc")
     if settled_time < decision_time:
         raise ValueError("settled_at_utc must not precede decision_at_utc")
+    # Fail closed before touching state: a caller-supplied reason outside
+    # the registry would record a NO_BET no audit can classify.
+    if quote_missing_reason not in NO_BET_REASON_CODES:
+        raise ValueError(f"unknown NO_BET reason_code {quote_missing_reason!r}")
+    for issue_reason in (quote_issues_by_game_pk or {}).values():
+        if issue_reason not in NO_BET_REASON_CODES:
+            raise ValueError(f"unknown NO_BET reason_code {issue_reason!r}")
     destination = Path(output_dir).resolve()
     state_path = destination / "paper_state.json"
     state = _load_state(state_path, data_mode=data_mode, config=config)
@@ -1251,6 +1296,8 @@ def run_moneyline_paper_decision_from_paths(
 
 
 __all__ = (
+    "BET_REASON_CODE",
+    "NO_BET_REASON_CODES",
     "DATA_MODE_FIXTURE",
     "DATA_MODE_PROSPECTIVE",
     "DECISION_BET",
