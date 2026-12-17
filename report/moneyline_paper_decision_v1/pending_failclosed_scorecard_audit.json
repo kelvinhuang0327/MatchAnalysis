@@ -1,0 +1,172 @@
+{
+  "fail_closed_reason_coverage": {
+    "bet_reason_code": "EV_THRESHOLD_MET",
+    "observed_coverage": {
+      "denominator": 25,
+      "numerator": 2,
+      "percent": "8.00",
+      "status": "AVAILABLE"
+    },
+    "observed_no_bet_reasons": [
+      "EV_BELOW_MIN_NET_EV",
+      "PREDICTION_IDENTITY_INVALID"
+    ],
+    "observed_reason_counts": {
+      "EV_BELOW_MIN_NET_EV": 8,
+      "PREDICTION_IDENTITY_INVALID": 4
+    },
+    "registry_size": 25,
+    "unknown_reasons_rejected": true,
+    "unobserved_no_bet_reasons": [
+      "CONFIG_MISSING",
+      "PREDICTION_AUTHORITY_MISSING",
+      "PREDICTION_SELECTION_INVALID",
+      "PREDICTION_PROBABILITY_INVALID",
+      "PREDICTION_MARKET_MISMATCH",
+      "PREDICTION_TIME_INVALID",
+      "GAME_ALREADY_STARTED",
+      "PREDICTION_NOT_PREEXISTING",
+      "ODDS_SOURCE_NOT_CONFIGURED",
+      "ODDS_SOURCE_UNAVAILABLE",
+      "QUOTE_MISSING",
+      "QUOTE_AMBIGUOUS",
+      "QUOTE_OFFICIAL_CROSSWALK_AMBIGUOUS",
+      "QUOTE_PROVENANCE_MISSING",
+      "FIXTURE_QUOTE_NOT_PROSPECTIVE",
+      "QUOTE_MARKET_MISMATCH",
+      "QUOTE_IDENTITY_MISMATCH",
+      "QUOTE_TIMESTAMP_INVALID",
+      "QUOTE_NOT_PREGAME",
+      "QUOTE_FROM_FUTURE",
+      "QUOTE_EXPIRED",
+      "QUOTE_ODDS_INVALID",
+      "POSITION_ALREADY_EXISTS"
+    ]
+  },
+  "frozen_odds_recomputation": {
+    "brier_component": {
+      "checked": 4,
+      "denominator_evaluations": 4,
+      "excluded_not_available": 0,
+      "matched": 4,
+      "mean_brier": {
+        "denominator": 4,
+        "status": "AVAILABLE",
+        "value": "0.2314941882023398516694850218"
+      },
+      "mismatches": []
+    },
+    "estimated_net_ev": {
+      "checked": 8,
+      "denominator_decisions": 12,
+      "matched": 8,
+      "mismatches": [],
+      "not_recomputable": 4
+    }
+  },
+  "not_a_real_fill": true,
+  "paper_only": true,
+  "pending_inventory": {
+    "best_case_net_if_all_pending_win": "0",
+    "classification": {
+      "data_mode": {},
+      "game_type": {},
+      "model_domain_status": {},
+      "selection": {}
+    },
+    "pending_paper_cost_exposure": "0",
+    "pending_positions": {
+      "denominator": 0,
+      "numerator": 0,
+      "percent": null,
+      "status": "NOT_ENOUGH_DATA"
+    },
+    "pending_stake_units": "0",
+    "settled_positions": {
+      "denominator": 0,
+      "numerator": 0,
+      "percent": null,
+      "status": "NOT_ENOUGH_DATA"
+    },
+    "unevaluated_decision_rows": {
+      "denominator": 12,
+      "numerator": 4,
+      "percent": "33.33",
+      "status": "AVAILABLE"
+    },
+    "worst_case_net_if_all_pending_lose": "0"
+  },
+  "per_state": [
+    {
+      "decisions": 4,
+      "pending_positions": {
+        "denominator": 0,
+        "numerator": 0,
+        "percent": null,
+        "status": "NOT_ENOUGH_DATA"
+      },
+      "positions": 0,
+      "settlements": 0,
+      "state": "report/moneyline_paper_decision_v1/paper_state.json",
+      "unevaluated_decision_rows": {
+        "denominator": 4,
+        "numerator": 4,
+        "percent": "100.00",
+        "status": "AVAILABLE"
+      }
+    },
+    {
+      "decisions": 8,
+      "pending_positions": {
+        "denominator": 0,
+        "numerator": 0,
+        "percent": null,
+        "status": "NOT_ENOUGH_DATA"
+      },
+      "positions": 0,
+      "settlements": 0,
+      "state": "report/moneyline_paper_decision_v1/p52a_f_identity_fix_v1/paper_state.json",
+      "unevaluated_decision_rows": {
+        "denominator": 8,
+        "numerator": 0,
+        "percent": "0.00",
+        "status": "AVAILABLE"
+      }
+    }
+  ],
+  "schema_version": "moneyline_paper_decision_v1.pending_failclosed_scorecard_audit.v1",
+  "scorecard": {
+    "gross_paper_pnl_before_cost": "0",
+    "loss": 0,
+    "net_mismatches": [],
+    "net_paper_pnl_recomputed_from_frozen_odds": "0",
+    "net_paper_pnl_stored": "0",
+    "paper_cost_total": "0",
+    "paper_roi_on_settled_stake": {
+      "denominator_stake_units": "0",
+      "status": "NOT_ENOUGH_DATA",
+      "value": null
+    },
+    "settled": 0,
+    "settled_stake_units": "0",
+    "stored_matches_recomputed": true,
+    "win": 0,
+    "win_rate": {
+      "denominator": 0,
+      "numerator": 0,
+      "percent": null,
+      "status": "NOT_ENOUGH_DATA"
+    }
+  },
+  "scorecard_cohorts": {
+    "data_mode": {},
+    "game_type": {},
+    "selection": {}
+  },
+  "settlement_applied_by_audit": false,
+  "states": [
+    "report/moneyline_paper_decision_v1/paper_state.json",
+    "report/moneyline_paper_decision_v1/p52a_f_identity_fix_v1/paper_state.json"
+  ],
+  "void_support": "NOT_SUPPORTED_BY_CURRENT_OFFICIAL_RESULT_CONTRACT"
+}
