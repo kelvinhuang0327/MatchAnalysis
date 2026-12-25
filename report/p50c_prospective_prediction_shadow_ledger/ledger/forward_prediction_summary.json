@@ -1,81 +1,141 @@
 {
-  "PREDICTION_FORWARD_SAMPLE_COUNT": 83,
-  "accuracy": "0.5903614457831325301204819277",
-  "brier_score": "0.2422197899623450964513392530",
-  "correct_count": 49,
-  "expected_calibration_error": "0.07801647",
+  "PREDICTION_FORWARD_SAMPLE_COUNT": 41,
+  "accuracy": "0.5853658536585365853658536585",
+  "accuracy_wilson95": [
+    "0.4336710313403013136561920517",
+    "0.7224345054574786127817032889"
+  ],
+  "all_market_record_count": 87,
+  "brier_score": "0.2370196723072928144990526345",
+  "conclusion": "樣本不足（有賠率可比的例行賽 0/50），不能下結論",
+  "correct_count": 24,
+  "distinct_game_count": 41,
+  "expected_calibration_error": "0.03089107",
   "first_target_date": "2026-08-18",
-  "frozen_prediction_count": 83,
-  "game_type_cohorts": {
-    "F": {
-      "PREDICTION_FORWARD_SAMPLE_COUNT": 4,
-      "accuracy": "0.5",
-      "brier_score": "0.2314941882023398516694850218",
-      "correct_count": 2,
-      "effective_game_type": "F",
-      "expected_calibration_error": "0.24918664",
-      "first_target_date": "2026-09-30",
-      "frozen_prediction_count": 4,
-      "incorrect_count": 2,
-      "last_target_date": "2026-09-30",
-      "log_loss": "0.655219872639",
-      "pending_count": 0,
-      "run_count": 1,
-      "run_ids": [
-        "p50c_run_edc0cd782b93d449a1b78aae43d947c9"
-      ],
-      "sample_count": 4,
-      "schema_version": "p50c.cumulative_forward_prediction_summary.v1",
-      "settled_prediction_count": 4
+  "frozen_prediction_count": 41,
+  "incorrect_count": 17,
+  "last_target_date": "2026-09-11",
+  "log_loss": "0.6669906939298536585365853659",
+  "market_cohorts": {
+    "moneyline": {
+      "F": {
+        "PREDICTION_FORWARD_SAMPLE_COUNT": 4,
+        "accuracy": "0.5",
+        "accuracy_wilson95": [
+          "0.1500389891521495141569003627",
+          "0.8499610108478504858430996371"
+        ],
+        "brier_score": "0.2314941882023398516694850218",
+        "conclusion": "樣本不足（已結算場數 4/50），不能下結論",
+        "correct_count": 2,
+        "distinct_game_count": 4,
+        "effective_game_type": "F",
+        "expected_calibration_error": "0.24918664",
+        "first_target_date": "2026-09-30",
+        "frozen_prediction_count": 4,
+        "incorrect_count": 2,
+        "last_target_date": "2026-09-30",
+        "log_loss": "0.655219872639",
+        "market_id": "moneyline",
+        "pending_count": 0,
+        "push_count": 0,
+        "run_count": 1,
+        "run_ids": [
+          "p50c_run_edc0cd782b93d449a1b78aae43d947c9"
+        ],
+        "sample_count": 4,
+        "sample_sufficient": false,
+        "settled_prediction_count": 4
+      },
+      "R": {
+        "PREDICTION_FORWARD_SAMPLE_COUNT": 41,
+        "accuracy": "0.5853658536585365853658536585",
+        "accuracy_wilson95": [
+          "0.4336710313403013136561920517",
+          "0.7224345054574786127817032889"
+        ],
+        "brier_score": "0.2370196723072928144990526345",
+        "conclusion": "樣本不足（有賠率可比的例行賽 0/50），不能下結論",
+        "correct_count": 24,
+        "distinct_game_count": 41,
+        "effective_game_type": "R",
+        "expected_calibration_error": "0.03089107",
+        "first_target_date": "2026-08-18",
+        "frozen_prediction_count": 41,
+        "incorrect_count": 17,
+        "last_target_date": "2026-09-11",
+        "log_loss": "0.6669906939298536585365853659",
+        "market_id": "moneyline",
+        "pending_count": 0,
+        "push_count": 0,
+        "run_count": 5,
+        "run_ids": [
+          "p50c_run_29454ef7a8917d654f903222a764833a",
+          "p50c_run_5de413d5961b2d5f88956748ec679244",
+          "p50c_run_63be7bc1c4c0c8f7e262d963091d2f0e",
+          "p50c_run_9ba11f554fa1f032415c365a95d03652",
+          "p50c_run_fa367308eedb4c623680d7d2667273b0"
+        ],
+        "sample_count": 41,
+        "sample_sufficient": false,
+        "settled_prediction_count": 41
+      }
     },
-    "R": {
-      "PREDICTION_FORWARD_SAMPLE_COUNT": 83,
-      "accuracy": "0.5903614457831325301204819277",
-      "brier_score": "0.2422197899623450964513392530",
-      "correct_count": 49,
-      "effective_game_type": "R",
-      "expected_calibration_error": "0.07801647",
-      "first_target_date": "2026-08-18",
-      "frozen_prediction_count": 83,
-      "incorrect_count": 34,
-      "last_target_date": "2026-09-11",
-      "log_loss": "0.6783927294370337903614457831",
-      "pending_count": 0,
-      "run_count": 9,
-      "run_ids": [
-        "p50c_run_29454ef7a8917d654f903222a764833a",
-        "p50c_run_5de413d5961b2d5f88956748ec679244",
-        "p50c_run_63be7bc1c4c0c8f7e262d963091d2f0e",
-        "p50c_run_9ba11f554fa1f032415c365a95d03652",
-        "p50c_run_fa367308eedb4c623680d7d2667273b0",
-        "p50c_run_rl_10979ad956a8eae9c1a6e6639ff20917",
-        "p50c_run_rl_630435278ebce68908e250e0de113519",
-        "p50c_run_rl_82c7005d5efca6e9f2beb5863bd5b6e1",
-        "p50c_run_rl_a6f0aeb2ad39f32ce832ebe70f022ae2"
-      ],
-      "sample_count": 83,
-      "schema_version": "p50c.cumulative_forward_prediction_summary.v1",
-      "settled_prediction_count": 83
+    "run_line": {
+      "R": {
+        "PREDICTION_FORWARD_SAMPLE_COUNT": 42,
+        "accuracy": "0.5952380952380952380952380952",
+        "accuracy_wilson95": [
+          "0.4449431275003935175589141534",
+          "0.7295713885251866889968783800"
+        ],
+        "brier_score": "0.2472960952922770859761904762",
+        "conclusion": "樣本不足（已結算場數 42/50），不能下結論",
+        "correct_count": 25,
+        "distinct_game_count": 42,
+        "effective_game_type": "R",
+        "expected_calibration_error": "0.12401983",
+        "first_target_date": "2026-08-21",
+        "frozen_prediction_count": 42,
+        "incorrect_count": 17,
+        "last_target_date": "2026-09-11",
+        "log_loss": "0.6895232879083286809523809524",
+        "market_id": "run_line",
+        "pending_count": 0,
+        "push_count": 0,
+        "run_count": 4,
+        "run_ids": [
+          "p50c_run_rl_10979ad956a8eae9c1a6e6639ff20917",
+          "p50c_run_rl_630435278ebce68908e250e0de113519",
+          "p50c_run_rl_82c7005d5efca6e9f2beb5863bd5b6e1",
+          "p50c_run_rl_a6f0aeb2ad39f32ce832ebe70f022ae2"
+        ],
+        "sample_count": 42,
+        "sample_sufficient": false,
+        "settled_prediction_count": 42
+      }
     }
   },
-  "incorrect_count": 34,
-  "last_target_date": "2026-09-11",
-  "log_loss": "0.6783927294370337903614457831",
   "metric_game_type": "R",
+  "metric_market_id": "moneyline",
   "pending_count": 0,
-  "run_count": 9,
+  "priced_regular_season_moneyline": {
+    "game_count": 0,
+    "progress": "0/50",
+    "quote_status": "COMPARED",
+    "required_game_count": 50
+  },
+  "push_count": 0,
+  "run_count": 5,
   "run_ids": [
     "p50c_run_29454ef7a8917d654f903222a764833a",
     "p50c_run_5de413d5961b2d5f88956748ec679244",
     "p50c_run_63be7bc1c4c0c8f7e262d963091d2f0e",
     "p50c_run_9ba11f554fa1f032415c365a95d03652",
-    "p50c_run_fa367308eedb4c623680d7d2667273b0",
-    "p50c_run_rl_10979ad956a8eae9c1a6e6639ff20917",
-    "p50c_run_rl_630435278ebce68908e250e0de113519",
-    "p50c_run_rl_82c7005d5efca6e9f2beb5863bd5b6e1",
-    "p50c_run_rl_a6f0aeb2ad39f32ce832ebe70f022ae2"
+    "p50c_run_fa367308eedb4c623680d7d2667273b0"
   ],
-  "schema_version": "p50c.cumulative_forward_prediction_summary.v1",
-  "settled_prediction_count": 83,
-  "total_prediction_forward_sample_count": 87
+  "sample_count": 41,
+  "sample_sufficient": false,
+  "schema_version": "p50c.cumulative_forward_prediction_summary.v2",
+  "settled_prediction_count": 41
 }

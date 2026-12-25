@@ -118,6 +118,8 @@ def main(argv: list[str] | None = None) -> int:
             f"final_discovered={result.final_results_discovered} "
             f"non_final={result.non_final_games_count} "
             f"prediction_forward_sample_count={result.prediction_forward_sample_count} "
+            f"priced_regular_season_moneyline={result.priced_regular_season_moneyline_progress} "
+            f"all_market_record_count={result.all_market_record_count} "
             f"betting_forward_sample_count={result.betting_forward_sample_count} "
             f"status={result.status}"
         )

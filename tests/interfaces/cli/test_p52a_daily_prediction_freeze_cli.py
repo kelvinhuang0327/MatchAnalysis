@@ -99,6 +99,8 @@ class TestP52ADailyPredictionFreezeCLI(unittest.TestCase):
         self.assertIn("eligible=1", output)
         self.assertIn("pending_frozen=1", output)
         self.assertIn("settled_prediction_forward_sample_count=0", output)
+        self.assertIn("priced_regular_season_moneyline=0/50", output)
+        self.assertIn("all_market_record_count=0", output)
 
     def test_cli_execution_json_output(self) -> None:
         as_of_utc = "2026-08-18T13:00:00Z"

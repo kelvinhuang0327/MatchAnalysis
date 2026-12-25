@@ -11,6 +11,8 @@ import sys
 from ...application.use_cases.p50c_prediction_run_ledger import (
     CLASSIFICATION_PROSPECTIVE_FORWARD_PREDICTION,
     P50C_REPORT_RELATIVE_PATH,
+    format_forward_summary_lines,
+    get_p50c_forward_summary,
     read_json_object,
     read_jsonl_objects,
 )
@@ -204,6 +206,14 @@ def main(argv: list[str] | None = None) -> int:
             f"Settled {len(settled_rows)} predictions (pushes: {summary['push_count']}, "
             f"decided: {summary['decided_count']}, accuracy: {summary['accuracy']}) into {out_dir}"
         )
+        if ledger_root is not None:
+            print(
+                "\n".join(
+                    format_forward_summary_lines(
+                        get_p50c_forward_summary(repo_root, ledger_root=ledger_root)
+                    )
+                )
+            )
         return 0
 
     return 1

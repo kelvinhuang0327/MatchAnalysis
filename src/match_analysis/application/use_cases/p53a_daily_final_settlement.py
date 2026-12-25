@@ -51,7 +51,7 @@ from .p50c_prediction_run_ledger import (
 
 P53A_TASK_ID = "P53A"
 P53A_SOURCE_IDENTITY = "MLB_OFFICIAL_STATS_API_POSTGAME_FEED"
-P53A_RECEIPT_SCHEMA = "p53a.daily_final_settlement_receipt.v1"
+P53A_RECEIPT_SCHEMA = "p53a.daily_final_settlement_receipt.v2"
 
 
 def _now_utc() -> str:
@@ -80,6 +80,8 @@ class DailyFinalSettlementResult:
     log_loss: str | None
     expected_calibration_error: str | None
     prediction_forward_sample_count: int
+    priced_regular_season_moneyline_progress: str
+    all_market_record_count: int
     betting_forward_sample_count: int
     frozen_predictions_fingerprint_intact: bool
     status: str
@@ -105,6 +107,8 @@ class DailyFinalSettlementResult:
             "log_loss": self.log_loss,
             "expected_calibration_error": self.expected_calibration_error,
             "prediction_forward_sample_count": self.prediction_forward_sample_count,
+            "priced_regular_season_moneyline_progress": self.priced_regular_season_moneyline_progress,
+            "all_market_record_count": self.all_market_record_count,
             "betting_forward_sample_count": self.betting_forward_sample_count,
             "frozen_predictions_fingerprint_intact": self.frozen_predictions_fingerprint_intact,
             "status": self.status,
@@ -454,6 +458,9 @@ def execute_daily_moneyline_final_settlement(
 
     summary = settle_res.summary
     forward_summary = settle_res.forward_summary
+    forward_sample_count = forward_summary["PREDICTION_FORWARD_SAMPLE_COUNT"]
+    priced_progress = forward_summary["priced_regular_season_moneyline"]["progress"]
+    all_market_record_count = forward_summary["all_market_record_count"]
 
     status_str = (
         "NEWLY_SETTLED"
@@ -480,7 +487,9 @@ def execute_daily_moneyline_final_settlement(
         "brier_score": summary.get("brier_score"),
         "log_loss": summary.get("log_loss"),
         "expected_calibration_error": summary.get("expected_calibration_error"),
-        "prediction_forward_sample_count": forward_summary.get("PREDICTION_FORWARD_SAMPLE_COUNT", 0),
+        "prediction_forward_sample_count": forward_sample_count,
+        "priced_regular_season_moneyline_progress": priced_progress,
+        "all_market_record_count": all_market_record_count,
         "betting_forward_sample_count": betting_count_after,
         "frozen_predictions_fingerprint_intact": True,
         "status": status_str,
@@ -507,7 +516,9 @@ def execute_daily_moneyline_final_settlement(
         brier_score=summary.get("brier_score"),
         log_loss=summary.get("log_loss"),
         expected_calibration_error=summary.get("expected_calibration_error"),
-        prediction_forward_sample_count=forward_summary.get("PREDICTION_FORWARD_SAMPLE_COUNT", 0),
+        prediction_forward_sample_count=forward_sample_count,
+        priced_regular_season_moneyline_progress=priced_progress,
+        all_market_record_count=all_market_record_count,
         betting_forward_sample_count=betting_count_after,
         frozen_predictions_fingerprint_intact=True,
         status=status_str,

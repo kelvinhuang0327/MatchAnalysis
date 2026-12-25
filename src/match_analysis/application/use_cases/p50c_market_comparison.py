@@ -25,6 +25,7 @@ from .p50c_prediction_run_ledger import (
     load_effective_forward_records,
     read_json_object,
     read_jsonl_objects,
+    wilson_interval_95,
 )
 
 
@@ -501,15 +502,12 @@ def _metrics(rows: Sequence[tuple[Decimal, int]]) -> dict[str, Any]:
     log_loss = sum(calculate_log_loss(p, target) for p, target in rows) / Decimal(count)
     correct = sum(int(p >= Decimal("0.5")) == target for p, target in rows)
     accuracy = Decimal(correct) / Decimal(count)
-    z = Decimal("1.959963984540054")
-    n = Decimal(count)
-    center = (accuracy + z*z/(2*n))/(1+z*z/n)
-    half = z*(accuracy*(1-accuracy)/n + z*z/(4*n*n)).sqrt()/(1+z*z/n)
+    low, high = wilson_interval_95(correct, count)
     return {
         "sample_count": count,
         "correct_count": correct,
         "accuracy": _decimal_text(accuracy),
-        "accuracy_wilson95": [_decimal_text(center-half), _decimal_text(center+half)],
+        "accuracy_wilson95": [_decimal_text(low), _decimal_text(high)],
         "classification_rule": "HOME iff p_home >= 0.5; AWAY otherwise",
         "brier_score": _decimal_text(brier),
         "log_loss": _decimal_text(log_loss),

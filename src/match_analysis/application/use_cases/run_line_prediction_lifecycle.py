@@ -51,7 +51,6 @@ from .p44a_normalized_workflow_input import (
 from .p50c_prediction_run_ledger import (
     CLASSIFICATION_HISTORICAL_REHEARSAL,
     CLASSIFICATION_PROSPECTIVE_FORWARD_PREDICTION,
-    P50C_FORWARD_SUMMARY_SCHEMA,
     P50C_LEDGER_RECORD_SCHEMA,
     P50C_REPORT_RELATIVE_PATH,
     P50C_RUN_MANIFEST_SCHEMA,
@@ -59,12 +58,11 @@ from .p50c_prediction_run_ledger import (
     STATE_FROZEN,
     STATE_PARTIALLY_SETTLED,
     STATE_SETTLED,
-    compute_forward_prediction_summary,
-    load_effective_forward_records,
     read_json_object,
     read_jsonl_objects,
     reject_pregame_contamination,
     require_canonical_official_date,
+    write_p50c_forward_summary,
 )
 
 
@@ -832,8 +830,6 @@ def settle_run_line_predictions(
                 f.write(_jsonl_bytes(rows_to_append))
 
         # Update forward prediction summary
-        forward_rows = load_effective_forward_records(resolved_ledger_root)
-        forward_summary = compute_forward_prediction_summary(forward_rows)
-        (resolved_ledger_root / "forward_prediction_summary.json").write_bytes(_json_bytes(forward_summary))
+        write_p50c_forward_summary(resolved_ledger_root)
 
     return settled_rows, summary

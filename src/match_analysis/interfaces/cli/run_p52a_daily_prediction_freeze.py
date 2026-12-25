@@ -105,6 +105,8 @@ def main(argv: list[str] | None = None) -> int:
             f"freeze_status={result.freeze_status} "
             f"pending_frozen={result.pending_count} "
             f"settled_prediction_forward_sample_count={result.settled_prediction_forward_sample_count} "
+            f"priced_regular_season_moneyline={result.priced_regular_season_moneyline_progress} "
+            f"all_market_record_count={result.all_market_record_count} "
             f"betting_forward_sample_count={result.betting_forward_sample_count}"
         )
     return 0

@@ -11,6 +11,7 @@ from ...application.use_cases.p50c_prediction_run_ledger import (
     CLASSIFICATION_PROSPECTIVE_FORWARD_PREDICTION,
     P50C_REPORT_RELATIVE_PATH,
     create_p50c_prediction_run,
+    format_forward_summary_lines,
     get_p50c_forward_summary,
     get_p50c_run_status,
     settle_p50c_prediction_run,
@@ -88,6 +89,7 @@ def _run_settle(args: argparse.Namespace) -> int:
         f"ece={summary['expected_calibration_error']} "
         f"prediction_forward_sample_count={result.forward_summary['PREDICTION_FORWARD_SAMPLE_COUNT']}"
     )
+    print("\n".join(format_forward_summary_lines(result.forward_summary)))
     return 0
 
 
@@ -132,6 +134,8 @@ def _run_summary(args: argparse.Namespace) -> int:
 
     print(
         "p50c-summary="
+        f"market={summary['metric_market_id']} "
+        f"game_type={summary['metric_game_type']} "
         f"prediction_forward_sample_count={summary['PREDICTION_FORWARD_SAMPLE_COUNT']} "
         f"runs={summary['run_count']} "
         f"frozen_predictions={summary['frozen_prediction_count']} "
@@ -141,8 +145,11 @@ def _run_summary(args: argparse.Namespace) -> int:
         f"accuracy={summary['accuracy']} "
         f"brier_score={summary['brier_score']} "
         f"log_loss={summary['log_loss']} "
-        f"ece={summary['expected_calibration_error']}"
+        f"ece={summary['expected_calibration_error']} "
+        f"priced_regular_season_moneyline={summary['priced_regular_season_moneyline']['progress']} "
+        f"all_market_record_count={summary['all_market_record_count']}"
     )
+    print("\n".join(format_forward_summary_lines(summary)))
     return 0
 
 

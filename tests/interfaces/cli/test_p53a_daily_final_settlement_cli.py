@@ -131,7 +131,7 @@ class TestP53ADailyFinalSettlementCLI(unittest.TestCase):
 
         self.assertEqual(exit_code, 0)
         parsed = json.loads(output)
-        self.assertEqual(parsed["schema_version"], "p53a.daily_final_settlement_receipt.v1")
+        self.assertEqual(parsed["schema_version"], "p53a.daily_final_settlement_receipt.v2")
         self.assertEqual(parsed["task_id"], "P53A")
         self.assertEqual(parsed["run_id"], self.run_id)
         self.assertEqual(parsed["game_type"], "R")
@@ -139,6 +139,8 @@ class TestP53ADailyFinalSettlementCLI(unittest.TestCase):
         self.assertEqual(parsed["total_settled_count"], 11)
         self.assertEqual(parsed["pending_count"], 0)
         self.assertEqual(parsed["prediction_forward_sample_count"], 11)
+        self.assertEqual(parsed["priced_regular_season_moneyline_progress"], "0/50")
+        self.assertEqual(parsed["all_market_record_count"], 11)
 
     def test_cli_missing_run_fails(self) -> None:
         argv = [

@@ -22,6 +22,8 @@ from .p50c_prediction_run_ledger import (
     P66A_OFFICIAL_DATE_CORRECTION_SCHEMA,
     apply_official_date_corrections,
     compute_forward_prediction_summary,
+    effective_market_id,
+    load_moneyline_quote_matches,
     read_json_object,
     read_jsonl_objects,
     require_canonical_official_date,
@@ -222,7 +224,7 @@ def effective_market_date_grouping(
 ) -> dict[str, int]:
     counts = Counter(
         (
-            str(row.get("market_id") or "moneyline"),
+            effective_market_id(row),
             str(row.get("game_identity", {}).get("official_date") or ""),
         )
         for row in records
@@ -268,7 +270,12 @@ def execute_p66a_official_date_correction(
         raise RuntimeError("P66A_EMPTY_RAW_LEDGER")
     pre_summary_bytes = summary_path.read_bytes()
     pre_summary = read_json_object(summary_path)
-    computed_raw_summary = compute_forward_prediction_summary(raw_records)
+    # The quote set is read once: this task may move dates only, so both sides
+    # of the invariance check below must see the same matches.
+    quote_matches = load_moneyline_quote_matches(ledger_root)
+    computed_raw_summary = compute_forward_prediction_summary(
+        raw_records, quote_matches=quote_matches
+    )
     if pre_summary != computed_raw_summary:
         raise RuntimeError(
             "P66A_PRE_CORRECTION_SUMMARY_DRIFT: existing summary does not match immutable raw ledger"
@@ -286,15 +293,21 @@ def execute_p66a_official_date_correction(
     ]:
         raise RuntimeError("P66A_IDENTITY_INVARIANCE_FAILED")
 
-    post_summary = compute_forward_prediction_summary(effective_records)
+    post_summary = compute_forward_prediction_summary(
+        effective_records, quote_matches=quote_matches
+    )
+
     def non_date_metrics(summary: Mapping[str, Any]) -> dict[str, Any]:
         # Date spans change in the headline and each independently grouped cohort.
         # All cohort identities, counts, and model metrics remain protected.
         date_fields = {"first_target_date", "last_target_date"}
         projection = {key: value for key, value in summary.items() if key not in date_fields}
-        projection["game_type_cohorts"] = {
-            game_type: {key: value for key, value in cohort.items() if key not in date_fields}
-            for game_type, cohort in summary.get("game_type_cohorts", {}).items()
+        projection["market_cohorts"] = {
+            market_id: {
+                game_type: {key: value for key, value in cohort.items() if key not in date_fields}
+                for game_type, cohort in by_game_type.items()
+            }
+            for market_id, by_game_type in summary["market_cohorts"].items()
         }
         return projection
 

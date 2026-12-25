@@ -246,6 +246,12 @@ class P50CPredictionLifecycleCliTests(unittest.TestCase):
             self.assertIn("runs=1", summary_output)
             self.assertIn("correct=2", summary_output)
             self.assertIn("incorrect=0", summary_output)
+            self.assertIn("market=moneyline game_type=R", summary_output)
+            for text in (settle_output, summary_output):
+                self.assertIn("獨贏例行賽：2/2（100.00%）", text)
+                self.assertIn("有賽前賠率可比的獨贏例行賽：0/50", text)
+                self.assertIn("不能下結論", text)
+                self.assertIn("所有盤口筆數：2", text)
 
 
 if __name__ == "__main__":

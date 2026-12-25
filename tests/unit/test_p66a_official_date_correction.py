@@ -14,6 +14,7 @@ from match_analysis.application.use_cases.p50c_prediction_run_ledger import (
     CLASSIFICATION_PROSPECTIVE_FORWARD_PREDICTION,
     apply_official_date_corrections,
     compute_forward_prediction_summary,
+    load_moneyline_quote_matches,
     read_json_object,
     read_jsonl_objects,
 )
@@ -152,7 +153,9 @@ class P66AOfficialDateCorrectionTests(unittest.TestCase):
                 for row in raw_records
             )
             raw_path.write_bytes(raw_bytes)
-            summary = compute_forward_prediction_summary(raw_records)
+            summary = compute_forward_prediction_summary(
+                raw_records, quote_matches=load_moneyline_quote_matches(ledger_root)
+            )
             (ledger_root / "forward_prediction_summary.json").write_text(
                 json.dumps(summary, indent=2, sort_keys=True) + "\n",
                 encoding="utf-8",
@@ -160,12 +163,12 @@ class P66AOfficialDateCorrectionTests(unittest.TestCase):
 
             calls = 0
 
-            def compute_with_cohort_metric_drift(records):
+            def compute_with_cohort_metric_drift(records, **kwargs):
                 nonlocal calls
                 calls += 1
-                computed = compute_forward_prediction_summary(records)
+                computed = compute_forward_prediction_summary(records, **kwargs)
                 if calls == 2:
-                    computed["game_type_cohorts"]["R"]["brier_score"] = "0.99"
+                    computed["market_cohorts"]["moneyline"]["R"]["brier_score"] = "0.99"
                 return computed
 
             with patch(
@@ -204,12 +207,14 @@ class P66AOfficialDateCorrectionTests(unittest.TestCase):
             effective_summary = read_json_object(result.summary_path)
             self.assertEqual(effective_summary["first_target_date"], "2026-08-18")
             self.assertEqual(effective_summary["last_target_date"], "2026-08-18")
-            self.assertEqual(summary["game_type_cohorts"]["R"]["last_target_date"], "2026-08-19")
-            self.assertEqual(effective_summary["game_type_cohorts"]["R"]["last_target_date"], "2026-08-18")
+            raw_cohort = summary["market_cohorts"]["moneyline"]["R"]
+            effective_cohort = effective_summary["market_cohorts"]["moneyline"]["R"]
+            self.assertEqual(raw_cohort["last_target_date"], "2026-08-19")
+            self.assertEqual(effective_cohort["last_target_date"], "2026-08-18")
             date_fields = {"first_target_date", "last_target_date"}
             self.assertEqual(
-                {key: value for key, value in summary["game_type_cohorts"]["R"].items() if key not in date_fields},
-                {key: value for key, value in effective_summary["game_type_cohorts"]["R"].items() if key not in date_fields},
+                {key: value for key, value in raw_cohort.items() if key not in date_fields},
+                {key: value for key, value in effective_cohort.items() if key not in date_fields},
             )
             for metric in (
                 "accuracy",

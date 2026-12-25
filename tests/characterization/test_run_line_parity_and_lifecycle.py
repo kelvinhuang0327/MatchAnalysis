@@ -173,6 +173,7 @@ class RunLineParityAndLifecycleTests(unittest.TestCase):
     def test_run_line_canonical_forward_integration_with_preexisting_moneyline_rows(self) -> None:
         """Temporary P50C runtime with pre-existing Moneyline rows receives Run Line evidence without mutating Moneyline rows."""
         from match_analysis.application.use_cases.p50c_prediction_run_ledger import (
+            read_json_object,
             read_jsonl_objects,
             get_p50c_forward_summary,
         )
@@ -283,8 +284,15 @@ class RunLineParityAndLifecycleTests(unittest.TestCase):
 
             # Check forward summary
             fwd_summary = get_p50c_forward_summary(tmp_root, ledger_root=ledger_root)
-            self.assertEqual(fwd_summary["PREDICTION_FORWARD_SAMPLE_COUNT"], 2)
-            self.assertEqual(fwd_summary["correct_count"], 1 + expected_rl_correct)
+            self.assertEqual(fwd_summary["all_market_record_count"], 2)
+            self.assertEqual(fwd_summary["PREDICTION_FORWARD_SAMPLE_COUNT"], 1)
+            self.assertEqual(fwd_summary["correct_count"], 1)
+            run_line = fwd_summary["market_cohorts"]["run_line"]["R"]
+            self.assertEqual(run_line["PREDICTION_FORWARD_SAMPLE_COUNT"], 1)
+            self.assertEqual(run_line["correct_count"], expected_rl_correct)
+            self.assertEqual(
+                read_json_object(ledger_root / "forward_prediction_summary.json"), fwd_summary
+            )
 
     def test_duplicate_run_line_settlement_is_idempotent(self) -> None:
         """Duplicate Run Line settlement replay must be idempotent and reject conflicting authority."""
