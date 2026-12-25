@@ -1,0 +1,40 @@
+name: Weekly dependency audit
+
+# Turns a newly published high/critical advisory against the locked
+# dependencies into a red run, without waiting for a code change.
+"on":
+  schedule:
+    - cron: "0 1 * * 1" # Monday 09:00 Asia/Taipei
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pip-audit:
+    name: pip-audit (fixable advisories)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.14"
+      # Every locked package, all extras and groups; the project itself is
+      # not on PyPI, so it is left out.
+      - name: Export locked requirements
+        run: uv export --frozen --no-hashes --all-extras --all-groups --no-emit-project > "$RUNNER_TEMP/req.txt"
+      # pip-audit's JSON has no severity field, so "fail on high/critical
+      # with a fix" is approximated as "fail on any advisory that lists a
+      # fix version". Advisories with no fix yet are printed but stay green,
+      # since nothing in this repo could act on them.
+      - name: pip-audit
+        run: |
+          uvx pip-audit==2.10.1 -r "$RUNNER_TEMP/req.txt" --no-deps --format json > "$RUNNER_TEMP/audit.json" || true
+          jq -r '.dependencies[] | .name as $n | .version as $v | (.vulns // [])[]
+            | "\($n) \($v) \(.id) fix: \(.fix_versions | join(", ") | if . == "" then "none" else . end)"' "$RUNNER_TEMP/audit.json"
+          jq -e '[.dependencies[] | (.vulns // [])[] | select(.fix_versions | length > 0)] | length == 0' "$RUNNER_TEMP/audit.json" > /dev/null
