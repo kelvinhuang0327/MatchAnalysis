@@ -89,6 +89,8 @@ class DailyPredictionFreezeResult:
     pregame_input_path: Path
     pending_count: int
     settled_prediction_forward_sample_count: int
+    priced_regular_season_moneyline_progress: str
+    all_market_record_count: int
     betting_forward_sample_count: int
     predictions: tuple[dict[str, Any], ...]
     exclusions: tuple[dict[str, Any], ...]
@@ -112,6 +114,8 @@ class DailyPredictionFreezeResult:
             "pregame_input_path": str(self.pregame_input_path),
             "pending_count": self.pending_count,
             "settled_prediction_forward_sample_count": self.settled_prediction_forward_sample_count,
+            "priced_regular_season_moneyline_progress": self.priced_regular_season_moneyline_progress,
+            "all_market_record_count": self.all_market_record_count,
             "betting_forward_sample_count": self.betting_forward_sample_count,
             "predictions": list(self.predictions),
             "exclusions": list(self.exclusions),
@@ -789,9 +793,11 @@ def execute_daily_moneyline_prediction_freeze(
         run_dir=run_dir,
         pregame_input_path=pregame_input_file,
         pending_count=pending_count,
-        settled_prediction_forward_sample_count=int(
-            p50c_summary.get("PREDICTION_FORWARD_SAMPLE_COUNT", 0)
-        ),
+        settled_prediction_forward_sample_count=p50c_summary["PREDICTION_FORWARD_SAMPLE_COUNT"],
+        priced_regular_season_moneyline_progress=p50c_summary[
+            "priced_regular_season_moneyline"
+        ]["progress"],
+        all_market_record_count=p50c_summary["all_market_record_count"],
         betting_forward_sample_count=int(p45a_summary.get("forward_sample_count", 0)),
         predictions=tuple(prediction_rows),
         exclusions=tuple(exclusion_rows),

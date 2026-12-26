@@ -19,6 +19,9 @@ Strictly enforces:
 - Append-only ledger accounting.
 - Separation of PREDICTION_FORWARD_SAMPLE_COUNT from betting FORWARD_SAMPLE_COUNT.
 - Historical rehearsal and synthetic predictions do not increment forward sample count.
+- Forward metrics are grouped by market and gameType, never mixed across markets.
+- Quotes are read only to count comparable games for the derived summary; no
+  prediction or ledger row ever stores them.
 """
 
 from __future__ import annotations
@@ -26,7 +29,7 @@ from __future__ import annotations
 from copy import deepcopy
 from dataclasses import dataclass, replace
 from datetime import date
-from decimal import Decimal, localcontext
+from decimal import ROUND_HALF_UP, Decimal, localcontext
 from hashlib import sha256
 import json
 import math
@@ -51,12 +54,23 @@ P50C_TASK_ID = "P50C"
 P50C_RUN_MANIFEST_SCHEMA = "p50c.prediction_run_manifest.v1"
 P50C_SETTLEMENT_SUMMARY_SCHEMA = "p50c.prediction_run_settlement_summary.v1"
 P50C_LEDGER_RECORD_SCHEMA = "p50c.forward_prediction_ledger_record.v1"
-P50C_FORWARD_SUMMARY_SCHEMA = "p50c.cumulative_forward_prediction_summary.v1"
+P50C_FORWARD_SUMMARY_SCHEMA = "p50c.cumulative_forward_prediction_summary.v2"
 P50C_REPORT_RELATIVE_PATH = Path("report/p50c_prospective_prediction_shadow_ledger")
+PAPER_DECISION_REPORT_RELATIVE_PATH = Path("report/moneyline_paper_decision_v1")
 P66A_OFFICIAL_DATE_CORRECTION_SCHEMA = "p66a.official_date_correction.v1"
 P66A_OFFICIAL_DATE_CORRECTION_FILENAME = "p66a_official_date_correction_v1.jsonl"
 REGULAR_SEASON_GAME_TYPE = "R"
 NON_R_MODEL_DOMAIN_STATUS = "POSTSEASON_OR_NON_R_DIAGNOSTIC"
+
+MONEYLINE_MARKET_ID = "moneyline"
+UNKNOWN_MARKET_ID = "unknown"
+MARKET_LABELS = {MONEYLINE_MARKET_ID: "獨贏", "run_line": "讓分", "total": "大小分"}
+GAME_TYPE_LABELS = {
+    REGULAR_SEASON_GAME_TYPE: "例行賽",
+    **{game_type: f"季後賽（{game_type}）" for game_type in ("F", "D", "L", "W", "P")},
+}
+# examples/method_loop_v1/README.md: 50 regular-season games with a pregame quote.
+MINIMUM_CONCLUSIVE_GAME_COUNT = 50
 
 CLASSIFICATION_HISTORICAL_REHEARSAL = "HISTORICAL_REHEARSAL"
 CLASSIFICATION_PROSPECTIVE_FORWARD_PREDICTION = "PROSPECTIVE_FORWARD_PREDICTION"
@@ -1209,104 +1223,296 @@ class P50CSettleRunResult:
     forward_summary: dict[str, Any]
 
 
+def effective_market_id(record: Mapping[str, Any]) -> str:
+    """Name a ledger row's market; only rows proven to be Moneyline are Moneyline.
+
+    Rows written before ``market_id`` existed are Moneyline when they carry the
+    Moneyline-only home/away win probabilities. A missing, conflicting or
+    unrecognised market is reported under ``unknown`` or ``unknown:<id>``.
+    """
+    declared: set[str] = set()
+    for source in (
+        record,
+        record.get("prediction_identity"),
+        record.get("model_identity"),
+        record.get("evaluation"),
+    ):
+        value = source.get("market_id") if isinstance(source, Mapping) else None
+        if value is None:
+            continue
+        declared.add(value.strip().lower() if isinstance(value, str) else "")
+    if not declared:
+        model = record.get("model_identity")
+        if isinstance(model, Mapping) and "p_home" in model and "p_away" in model:
+            return MONEYLINE_MARKET_ID
+        return UNKNOWN_MARKET_ID
+    if len(declared) > 1 or declared == {""}:
+        return UNKNOWN_MARKET_ID
+    market_id = declared.pop()
+    return market_id if market_id in MARKET_LABELS else f"{UNKNOWN_MARKET_ID}:{market_id}"
+
+
+def wilson_interval_95(correct: int, count: int) -> tuple[Decimal, Decimal]:
+    """Return the Wilson 95% interval for ``correct`` out of a positive ``count``."""
+    accuracy = Decimal(correct) / Decimal(count)
+    z = Decimal("1.959963984540054")
+    n = Decimal(count)
+    center = (accuracy + z*z/(2*n))/(1+z*z/n)
+    half = z*(accuracy*(1-accuracy)/n + z*z/(4*n*n)).sqrt()/(1+z*z/n)
+    return center - half, center + half
+
+
+@dataclass(frozen=True, slots=True)
+class MoneylineQuoteMatches:
+    """Settled Moneyline predictions that have a comparable pregame quote.
+
+    ``keys`` holds (run_id, prediction_fingerprint) pairs; ``None`` means the
+    quotes could not be read, which is not the same as zero matches.
+    """
+
+    status: str
+    keys: frozenset[tuple[str, str]] | None
+
+
+QUOTES_NOT_EVALUATED = MoneylineQuoteMatches("NOT_EVALUATED", None)
+
+
+def load_moneyline_quote_matches(ledger_root: str | Path) -> MoneylineQuoteMatches:
+    """Match recorded pregame quotes to the settled Moneyline rows of one report tree.
+
+    Reuses the read-only P50C market comparison and the policy already stored in
+    the paper decision state. A broken quote source is reported as unknown so it
+    can never block a settlement whose ledger rows are already appended.
+    """
+    from .p50c_market_comparison import MarketComparisonPolicy, evaluate_p50c_market_comparison
+
+    resolved_ledger_root = Path(ledger_root).resolve()
+    ledger_parts = (P50C_REPORT_RELATIVE_PATH / "ledger").parts
+    if resolved_ledger_root.parts[-len(ledger_parts):] != ledger_parts:
+        return MoneylineQuoteMatches("NO_QUOTE_SOURCE", frozenset())
+    root = resolved_ledger_root.parents[len(ledger_parts) - 1]
+    quote_root = root / PAPER_DECISION_REPORT_RELATIVE_PATH
+    if not any(
+        next(quote_root.rglob(name), None) for name in ("quote_snapshots.jsonl", "paper_state.json")
+    ):
+        return MoneylineQuoteMatches("NO_QUOTE_SOURCE", frozenset())
+    try:
+        parameters = read_json_object(quote_root / "paper_state.json")["policy_parameters"]
+        report = evaluate_p50c_market_comparison(
+            repository_root=root,
+            quote_snapshots=quote_root,
+            policy=MarketComparisonPolicy(
+                min_net_ev=parameters["min_net_ev"],
+                max_quote_age_seconds=parameters["max_quote_age_seconds"],
+                paper_cost_per_unit=parameters["paper_cost_per_unit"],
+            ),
+        )
+    except (AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError) as exc:
+        return MoneylineQuoteMatches(f"QUOTE_COMPARISON_FAILED:{type(exc).__name__}", None)
+    return MoneylineQuoteMatches(
+        "COMPARED",
+        frozenset(
+            (row["run_id"], row["prediction_fingerprint"])
+            for row in report["predictions"]
+            if row["result_status"] == "FINAL" and row["market_status"] == "MATCHED"
+        ),
+    )
+
+
+def _distinct_game_count(rows: Sequence[Mapping[str, Any]]) -> int:
+    return len(
+        {
+            (
+                row["game_identity"].get("provider_namespace"),
+                row["game_identity"].get("provider_game_id"),
+                row["game_identity"].get("game_number"),
+            )
+            for row in rows
+        }
+    )
+
+
+def _conclusion(count: int | None, subject: str) -> dict[str, Any]:
+    reached = count is not None and count >= MINIMUM_CONCLUSIVE_GAME_COUNT
+    progress = f"{'UNKNOWN' if count is None else count}/{MINIMUM_CONCLUSIVE_GAME_COUNT}"
+    return {
+        "sample_sufficient": reached,
+        "conclusion": (
+            f"{subject} {progress}，已達最低場數，仍須依事前協議檢定"
+            if reached
+            else f"樣本不足（{subject} {progress}），不能下結論"
+        ),
+    }
+
+
 def _forward_metrics_for_cohort(
     prospective_rows: Sequence[Mapping[str, Any]],
 ) -> dict[str, Any]:
     distinct_runs = sorted({row["run_id"] for row in prospective_rows})
-    total_settled = len(prospective_rows)
+    # A push has no winning side: it is settled but never graded.
+    graded_rows = [
+        row
+        for row in prospective_rows
+        if row["evaluation"].get("is_push") is not True
+        and row["evaluation"]["is_correct"] is not None
+    ]
+    sample_count = len(graded_rows)
+    correct_count = sum(1 for row in graded_rows if row["evaluation"]["is_correct"] is True)
 
-    if total_settled == 0:
-        return {
-            "schema_version": P50C_FORWARD_SUMMARY_SCHEMA,
-            "run_count": 0,
-            "run_ids": [],
-            "frozen_prediction_count": 0,
-            "settled_prediction_count": 0,
-            "pending_count": 0,
-            "correct_count": 0,
-            "incorrect_count": 0,
-            "accuracy": None,
-            "brier_score": None,
-            "log_loss": None,
-            "expected_calibration_error": None,
-            "first_target_date": None,
-            "last_target_date": None,
-            "PREDICTION_FORWARD_SAMPLE_COUNT": 0,
-        }
-
-    correct_rows = [row for row in prospective_rows if row["evaluation"]["is_correct"] is True]
-    correct_count = len(correct_rows)
-    incorrect_count = total_settled - correct_count
-
-    accuracy = Decimal(correct_count) / Decimal(total_settled)
-    brier_sum = sum(Decimal(str(r["evaluation"]["brier_component"])) for r in prospective_rows)
-    mean_brier = brier_sum / Decimal(total_settled)
-
-    log_loss_sum = sum(Decimal(str(r["evaluation"]["log_loss_component"])) for r in prospective_rows)
-    mean_log_loss = log_loss_sum / Decimal(total_settled)
-
-    probs = [Decimal(str(r["model_identity"]["model_probability"])) for r in prospective_rows]
-    targets = [int(r["evaluation"]["correctness_target"]) for r in prospective_rows]
-    ece = compute_expected_calibration_error(probs, targets)
+    accuracy = wilson = mean_brier = mean_log_loss = ece = None
+    if sample_count:
+        accuracy = Decimal(correct_count) / Decimal(sample_count)
+        wilson = [_decimal_text(bound) for bound in wilson_interval_95(correct_count, sample_count)]
+        mean_brier = sum(
+            Decimal(str(r["evaluation"]["brier_component"])) for r in graded_rows
+        ) / Decimal(sample_count)
+        mean_log_loss = sum(
+            Decimal(str(r["evaluation"]["log_loss_component"])) for r in graded_rows
+        ) / Decimal(sample_count)
+        ece = compute_expected_calibration_error(
+            [Decimal(str(r["model_identity"]["model_probability"])) for r in graded_rows],
+            [int(r["evaluation"]["correctness_target"]) for r in graded_rows],
+        )
 
     dates = [
         row["game_identity"]["official_date"]
         for row in prospective_rows
         if row.get("game_identity", {}).get("official_date")
     ]
-    first_date = min(dates) if dates else None
-    last_date = max(dates) if dates else None
+    game_count = _distinct_game_count(graded_rows)
 
     return {
-        "schema_version": P50C_FORWARD_SUMMARY_SCHEMA,
         "run_count": len(distinct_runs),
         "run_ids": distinct_runs,
-        "frozen_prediction_count": total_settled,
-        "settled_prediction_count": total_settled,
+        "frozen_prediction_count": len(prospective_rows),
+        "settled_prediction_count": len(prospective_rows),
         "pending_count": 0,
+        "push_count": len(prospective_rows) - sample_count,
+        "sample_count": sample_count,
+        "distinct_game_count": game_count,
         "correct_count": correct_count,
-        "incorrect_count": incorrect_count,
+        "incorrect_count": sample_count - correct_count,
         "accuracy": _decimal_text(accuracy),
+        "accuracy_wilson95": wilson,
         "brier_score": _decimal_text(mean_brier),
         "log_loss": _decimal_text(mean_log_loss),
         "expected_calibration_error": _decimal_text(ece),
-        "first_target_date": first_date,
-        "last_target_date": last_date,
-        "PREDICTION_FORWARD_SAMPLE_COUNT": total_settled,
+        "first_target_date": min(dates) if dates else None,
+        "last_target_date": max(dates) if dates else None,
+        "PREDICTION_FORWARD_SAMPLE_COUNT": sample_count,
+        **_conclusion(game_count, "已結算場數"),
     }
 
 
 def compute_forward_prediction_summary(
     forward_records: Sequence[Mapping[str, Any]],
+    *,
+    quote_matches: MoneylineQuoteMatches = QUOTES_NOT_EVALUATED,
 ) -> dict[str, Any]:
-    """Report regular-season headline metrics and independently grouped cohorts."""
+    """Report cohorts by market and gameType; the headline is regular-season Moneyline."""
     prospective_rows = [
         row for row in forward_records
         if row.get("run_classification") == CLASSIFICATION_PROSPECTIVE_FORWARD_PREDICTION
     ]
-    rows_by_game_type: dict[str, list[Mapping[str, Any]]] = {}
+    grouped: dict[str, dict[str, list[Mapping[str, Any]]]] = {}
     for row in prospective_rows:
-        rows_by_game_type.setdefault(effective_game_type(row), []).append(row)
+        grouped.setdefault(effective_market_id(row), {}).setdefault(
+            effective_game_type(row), []
+        ).append(row)
 
-    regular_rows = rows_by_game_type.get(REGULAR_SEASON_GAME_TYPE, [])
-    summary = _forward_metrics_for_cohort(regular_rows)
-    cohorts = {
-        game_type: {
-            "effective_game_type": game_type,
-            "sample_count": len(rows),
-            **_forward_metrics_for_cohort(rows),
-        }
-        for game_type, rows in sorted(rows_by_game_type.items())
+    headline_rows = grouped.get(MONEYLINE_MARKET_ID, {}).get(REGULAR_SEASON_GAME_TYPE, [])
+    if not headline_rows:
+        priced_count: int | None = 0
+    elif quote_matches.keys is None:
+        priced_count = None
+    else:
+        priced_count = _distinct_game_count(
+            [
+                row
+                for row in headline_rows
+                if (row["run_id"], row["prediction_identity"]["prediction_fingerprint"])
+                in quote_matches.keys
+            ]
+        )
+    # The regular-season Moneyline threshold counts only games with a comparable quote.
+    headline = {
+        **_forward_metrics_for_cohort(headline_rows),
+        **_conclusion(priced_count, "有賠率可比的例行賽"),
     }
-    summary.update(
-        {
-            "schema_version": P50C_FORWARD_SUMMARY_SCHEMA,
-            "metric_game_type": REGULAR_SEASON_GAME_TYPE,
-            "game_type_cohorts": cohorts,
-            "total_prediction_forward_sample_count": len(prospective_rows),
+    cohorts = {
+        market_id: {
+            game_type: {
+                "market_id": market_id,
+                "effective_game_type": game_type,
+                **(
+                    headline
+                    if rows is headline_rows
+                    else _forward_metrics_for_cohort(rows)
+                ),
+            }
+            for game_type, rows in sorted(by_game_type.items())
         }
+        for market_id, by_game_type in sorted(grouped.items())
+    }
+    return {
+        **headline,
+        "schema_version": P50C_FORWARD_SUMMARY_SCHEMA,
+        "metric_market_id": MONEYLINE_MARKET_ID,
+        "metric_game_type": REGULAR_SEASON_GAME_TYPE,
+        "market_cohorts": cohorts,
+        "all_market_record_count": len(prospective_rows),
+        "priced_regular_season_moneyline": {
+            "game_count": priced_count,
+            "required_game_count": MINIMUM_CONCLUSIVE_GAME_COUNT,
+            "progress": (
+                f"{'UNKNOWN' if priced_count is None else priced_count}"
+                f"/{MINIMUM_CONCLUSIVE_GAME_COUNT}"
+            ),
+            "quote_status": quote_matches.status,
+        },
+    }
+
+
+def format_forward_summary_lines(summary: Mapping[str, Any]) -> list[str]:
+    """Render the per-market forward results as short readable lines."""
+
+    def percent(value: str) -> str:
+        return f"{(Decimal(value) * 100).quantize(Decimal('0.01'), ROUND_HALF_UP)}%"
+
+    def score(value: str) -> str:
+        return str(Decimal(value).quantize(Decimal("0.0001"), ROUND_HALF_UP))
+
+    def render(market_id: str, game_type: str, cohort: Mapping[str, Any]) -> str:
+        market = MARKET_LABELS.get(market_id, f"未知盤口（{market_id}）")
+        season = GAME_TYPE_LABELS.get(game_type, f"非例行賽（{game_type}）")
+        name = f"{market}{season}"
+        pushes = f"，走盤 {cohort['push_count']}" if cohort["push_count"] else ""
+        if not cohort["sample_count"]:
+            return f"{name}：0 場{pushes}；{cohort['conclusion']}"
+        low, high = cohort["accuracy_wilson95"]
+        return (
+            f"{name}：{cohort['correct_count']}/{cohort['sample_count']}"
+            f"（{percent(cohort['accuracy'])}），"
+            f"Wilson 95% {percent(low)}–{percent(high)}，"
+            f"Brier {score(cohort['brier_score'])}，log loss {score(cohort['log_loss'])}"
+            f"{pushes}；{cohort['conclusion']}"
+        )
+
+    headline_key = (summary["metric_market_id"], summary["metric_game_type"])
+    lines = [render(*headline_key, summary)]
+    lines.extend(
+        render(market_id, game_type, cohort)
+        for market_id, by_game_type in summary["market_cohorts"].items()
+        for game_type, cohort in by_game_type.items()
+        if (market_id, game_type) != headline_key
     )
-    return summary
+    priced = summary["priced_regular_season_moneyline"]
+    quote_note = (
+        "" if priced["quote_status"] == "COMPARED" else f"（賠率來源：{priced['quote_status']}）"
+    )
+    lines.append(f"有賽前賠率可比的獨贏例行賽：{priced['progress']}{quote_note}")
+    lines.append(f"所有盤口筆數：{summary['all_market_record_count']}（只計筆數，不是命中率）")
+    return lines
 
 
 def apply_official_date_corrections(
@@ -1383,6 +1589,21 @@ def load_effective_forward_records(
     )
     correction_records = read_jsonl_objects(resolved_correction_path)
     return apply_official_date_corrections(raw_records, correction_records)
+
+
+def _forward_summary_from_ledger(ledger_root: Path) -> dict[str, Any]:
+    return compute_forward_prediction_summary(
+        load_effective_forward_records(ledger_root),
+        quote_matches=load_moneyline_quote_matches(ledger_root),
+    )
+
+
+def write_p50c_forward_summary(ledger_root: str | Path) -> dict[str, Any]:
+    """Regenerate the derived cumulative summary next to an existing ledger."""
+    resolved_ledger_root = Path(ledger_root).resolve()
+    summary = _forward_summary_from_ledger(resolved_ledger_root)
+    (resolved_ledger_root / "forward_prediction_summary.json").write_bytes(_json_bytes(summary))
+    return summary
 
 
 def settle_p50c_prediction_run(
@@ -1594,9 +1815,7 @@ def settle_p50c_prediction_run(
             f.write(_jsonl_bytes(rows_to_append))
 
     # Update forward cumulative summary
-    forward_rows = load_effective_forward_records(resolved_ledger_root)
-    forward_summary = compute_forward_prediction_summary(forward_rows)
-    (resolved_ledger_root / "forward_prediction_summary.json").write_bytes(_json_bytes(forward_summary))
+    forward_summary = write_p50c_forward_summary(resolved_ledger_root)
 
     return P50CSettleRunResult(
         run_id=run_id,
@@ -1649,13 +1868,14 @@ def get_p50c_forward_summary(
     else:
         resolved_ledger_root = (root / P50C_REPORT_RELATIVE_PATH / "ledger").resolve()
 
-    forward_rows = load_effective_forward_records(resolved_ledger_root)
-    return compute_forward_prediction_summary(forward_rows)
+    return _forward_summary_from_ledger(resolved_ledger_root)
 
 
 __all__ = (
     "CLASSIFICATION_HISTORICAL_REHEARSAL",
     "CLASSIFICATION_PROSPECTIVE_FORWARD_PREDICTION",
+    "MINIMUM_CONCLUSIVE_GAME_COUNT",
+    "MONEYLINE_MARKET_ID",
     "P50C_CLAIMS",
     "P50C_FORWARD_SUMMARY_SCHEMA",
     "P50C_LEDGER_RECORD_SCHEMA",
@@ -1670,8 +1890,10 @@ __all__ = (
     "STATE_FROZEN",
     "STATE_PARTIALLY_SETTLED",
     "STATE_SETTLED",
+    "UNKNOWN_MARKET_ID",
     "VALID_CLASSIFICATIONS",
     "VALID_LIFECYCLE_STATES",
+    "MoneylineQuoteMatches",
     "P50CCreateRunResult",
     "P50CSettleRunResult",
     "apply_official_date_corrections",
@@ -1685,10 +1907,15 @@ __all__ = (
     "compute_prediction_row_fingerprint",
     "create_p50c_prediction_run",
     "effective_game_type",
+    "effective_market_id",
+    "format_forward_summary_lines",
     "get_p50c_forward_summary",
     "get_p50c_run_status",
     "load_effective_forward_records",
+    "load_moneyline_quote_matches",
     "require_canonical_official_date",
     "settle_p50c_prediction_run",
     "validate_prediction_run_classification",
+    "wilson_interval_95",
+    "write_p50c_forward_summary",
 )

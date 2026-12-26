@@ -532,13 +532,15 @@ class P50CProspectivePredictionShadowLedgerTests(unittest.TestCase):
         ):
             self.assertEqual(combined[field], regular_only[field], field)
         self.assertEqual(combined["metric_game_type"], "R")
-        self.assertEqual(combined["game_type_cohorts"]["R"]["sample_count"], 2)
-        self.assertEqual(combined["game_type_cohorts"]["P"]["sample_count"], 2)
+        self.assertEqual(combined["metric_market_id"], "moneyline")
+        moneyline = combined["market_cohorts"]["moneyline"]
+        self.assertEqual(moneyline["R"]["sample_count"], 2)
+        self.assertEqual(moneyline["P"]["sample_count"], 2)
         self.assertNotEqual(
-            combined["game_type_cohorts"]["R"]["accuracy"],
-            combined["game_type_cohorts"]["P"]["accuracy"],
+            moneyline["R"]["accuracy"],
+            moneyline["P"]["accuracy"],
         )
-        self.assertEqual(combined["total_prediction_forward_sample_count"], 4)
+        self.assertEqual(combined["all_market_record_count"], 4)
 
     def test_p37_result_identity_cannot_cross_game_type(self) -> None:
         bundle = _make_prospective_pregame_fixture()
@@ -1118,7 +1120,7 @@ class P50CProspectivePredictionShadowLedgerTests(unittest.TestCase):
                 encoding="utf-8",
             )
 
-            # Cumulative summary over both markets
+            # Both markets share the ledger but never one metric
             fwd_rows = read_jsonl_objects(target_ledger)
             self.assertEqual(len(fwd_rows), 2)
             self.assertEqual(fwd_rows[0]["market_id"], "moneyline")
@@ -1126,10 +1128,12 @@ class P50CProspectivePredictionShadowLedgerTests(unittest.TestCase):
             self.assertEqual(fwd_rows[1]["line_value"], -1.5)
 
             summary = get_p50c_forward_summary(REPOSITORY_ROOT, ledger_root=ledger_root)
-            self.assertEqual(summary["PREDICTION_FORWARD_SAMPLE_COUNT"], 2)
-            self.assertEqual(summary["run_count"], 2)
-            self.assertEqual(summary["correct_count"], 2)
-            self.assertEqual(summary["accuracy"], "1")
+            self.assertEqual(summary["all_market_record_count"], 2)
+            self.assertEqual(summary["run_ids"], ["p50c_run_ml"])
+            for cohort in (summary, summary["market_cohorts"]["run_line"]["R"]):
+                self.assertEqual(cohort["PREDICTION_FORWARD_SAMPLE_COUNT"], 1)
+                self.assertEqual(cohort["correct_count"], 1)
+                self.assertEqual(cohort["accuracy"], "1")
 
 
 if __name__ == "__main__":

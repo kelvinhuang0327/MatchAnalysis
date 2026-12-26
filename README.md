@@ -91,9 +91,21 @@ Moneyline game identity preserves MLB's exact `gameType`. P52A and P53A
 default to `R`; use P52A's `--game-type` to opt into one exact provider type,
 then pass the same `--game-type` to P53A for that frozen run. Non-R predictions
 are marked `POSTSEASON_OR_NON_R_DIAGNOSTIC` because the existing champion model
-was trained on regular-season data. P50C's headline metrics remain regular
-season, with separate `game_type_cohorts` counts and metrics for other types;
-the paper state also reports separate cohorts and labels any all-type totals.
+was trained on regular-season data. The paper state also reports separate
+cohorts and labels any all-type totals.
+
+P50C's forward summary groups results by market and `gameType`
+(`market_cohorts`), and its headline metrics are regular-season Moneyline only.
+Rows without `market_id` count as Moneyline only when they carry its home/away win
+probabilities; any other missing or unrecognised market is listed under `unknown`.
+`all_market_record_count` (所有盤口筆數) is a row count, not
+a hit rate. `priced_regular_season_moneyline` counts settled regular-season
+Moneyline games with a comparable pregame quote against the 50-game minimum;
+below it the summary says 不能下結論. To print it:
+
+```bash
+PYTHONPATH=src ./.venv/bin/python -m match_analysis.interfaces.cli.run_p50c_prediction_lifecycle summary
+```
 
 ## Documentation
 
