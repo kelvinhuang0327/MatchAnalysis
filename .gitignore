@@ -15,3 +15,4 @@ build/
 # Raw daily responses stay on the machine; committed reports keep their sha256.
 report/moneyline_paper_decision_v1/daily_capture_v1/**/source_captures/
 report/moneyline_paper_decision_v1/daily_capture_v1/**/model_schedule.json
+report/moneyline_paper_decision_v1/closing_value_v1/**/source_captures/

@@ -109,7 +109,7 @@ PYTHONPATH=src ./.venv/bin/python -m match_analysis.interfaces.cli.run_p50c_pred
 
 ### 每日步驟（例行賽獨贏，紙上紀錄）
 
-每天晚上（台北時間約 20:00 到 22:00）在 repo 根目錄依序跑兩個指令：
+每天晚上（台北時間約 20:00 到 22:00）在 repo 根目錄依序跑前兩個指令，比賽快開打時再跑第三個：
 
 ```bash
 # 1. 結算前一天：凍結的預測對上官方賽果，更新 x/50
@@ -117,6 +117,9 @@ PYTHONPATH=src ./.venv/bin/python -m match_analysis.interfaces.cli.run_daily_mon
 
 # 2. 處理今天：凍結當天全部例行賽，並配上台彩賽前賠率
 PYTHONPATH=src ./.venv/bin/python -m match_analysis.interfaces.cli.run_daily_moneyline_capture
+
+# 3. 開賽前 30 分鐘內：記下收盤賠率（可以重複跑，每一批開賽前跑一次）
+PYTHONPATH=src ./.venv/bin/python -m match_analysis.interfaces.cli.run_daily_moneyline_closing
 ```
 
 - 日期是 MLB 官方日期（美國日期）。`capture` 預設台北的今天，這些比賽多半在台北
@@ -132,7 +135,27 @@ PYTHONPATH=src ./.venv/bin/python -m match_analysis.interfaces.cli.run_daily_mon
 - 新檔案寫在 `report/p50c_prospective_prediction_shadow_ledger/`（`intake/`、`runs/`）和
   `report/moneyline_paper_decision_v1/daily_capture_v1/<日期>/`。原始回應
   （`source_captures/`）只留在本機，不進 git；報告保留每份的 sha256。
-- 這兩個指令不建立排程、不下注、不改模型。指令以 0 結束代表跑完，1 代表沒有完成。
+- 這三個指令不建立排程、不下注、不改模型。指令以 0 結束代表跑完，1 代表沒有完成。
+
+#### 收盤價值
+
+**收盤價值不等於獲利。** 它只回答「模型選的那一邊，到開賽前機率有沒有往上走」，不含抽水、
+輸贏和本金，也不計入 x/50。
+
+- 收盤賠率：開賽前最後一筆合格報價，而且要在開賽前 30 分鐘內（`CLOSING_WINDOW_SECONDS`）、
+  比決策當下的報價晚。每場只記一次：窗口內第一次抓到合格報價就定案，之後不再抓也不覆蓋，
+  所以越接近開賽跑越好。開賽後抓到的一律不收。
+- 計算：收盤價值 = 收盤時的去水機率 − 決策當下的去水機率，都看模型選的那一邊。去水用等比例法，
+  兩邊各取 1/賠率再除以總和。例如選主隊，決策當下 1.90／1.90 是 50.0%，收盤 1.80／2.00 是
+  2.00 ÷ 3.80 = 52.6%，收盤價值是 +2.6 個百分點。
+- 畫面列出場數、平均、中位數、正值比例、95% 區間和缺收盤的原因。同一天的比賽會一起動，所以區間
+  用固定種子按日期重抽樣。至少要 50 場而且 10 天，否則顯示「還不能下結論」。
+- 日期預設是美國東部的今天，所以台北隔天上午跑也會處理前一晚凍結的那一批。美國夜場多在台北
+  上午 7 點到 10 點開打。沒有場次進入窗口時不會連到任何來源；有的話一次最多 5 個請求。
+- 只處理已凍結而且決策當下有合格賠率的場次。延賽、官方改了開賽時間或隊伍、來源失敗都不記，畫面會寫原因。
+- 新檔案寫在 `report/moneyline_paper_decision_v1/closing_value_v1/<日期>/`，不改任何既有紀錄。
+- 只看累計結果用 `--report-only`。`--replay-history` 用 repo 內 2026 年 4 到 5 月的台彩報價存檔
+  重跑一次計算；那段時間沒有可配對的模型預測，每場固定看主隊，只用來驗證計算，不是前瞻成績。
 
 ## Documentation
 
