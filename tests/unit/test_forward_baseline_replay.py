@@ -10,6 +10,18 @@ from match_analysis.interfaces.cli.replay_forward_moneyline_baseline import main
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def _frozen_bytes(path: Path, fingerprint: str) -> bytes:
+    """The live ledger is append-only, so the frozen baseline stays its exact prefix."""
+    raw = path.read_bytes()
+    if path.name == "prediction_forward_ledger.jsonl":
+        prefix = b""
+        for line in raw.splitlines(keepends=True):
+            prefix += line
+            if sha256(prefix).hexdigest() == fingerprint:
+                return prefix
+    return raw
+
+
 class ForwardBaselineReplayTests(unittest.TestCase):
     def test_portable_replay_preserves_market_denominator_and_rejects_membership_change(self):
         source = ROOT/"examples/method_loop_v1/forward_market_baseline_sources.json"
@@ -19,7 +31,7 @@ class ForwardBaselineReplayTests(unittest.TestCase):
             for name in manifest["files"]:
                 path = root/name
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes((ROOT/name).read_bytes())
+                path.write_bytes(_frozen_bytes(ROOT/name, manifest["files"][name]))
             output = root/"replay.json"
             args = ["--repository-root",str(root),"--sources",str(source),"--output",str(output)]
             self.assertEqual(main(args), 0)
