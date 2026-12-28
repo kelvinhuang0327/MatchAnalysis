@@ -26,6 +26,7 @@ from ...infrastructure.providers.mlb_official_historical_source import format_ut
 SCHEMA = "prospective_pairing_capture.v1"
 SCHEDULE_FIELDS = "dates,date,games,gamePk,gameNumber,gameType,officialDate,gameDate,status,abstractGameState,detailedState,teams,home,away,team,id,name,abbreviation,score,probablePitcher,fullName"
 Clock = Callable[[], datetime]
+SINGLE_GAME_REQUEST_LIMIT = 12
 
 
 def _json(value):
@@ -52,10 +53,12 @@ def bounded_public_get(request: Request, timeout: int) -> bytes:
 
 
 class SourceCaptures:
-    def __init__(self, root: Path, *, clock: Clock, transport=bounded_public_get):
+    def __init__(self, root: Path, *, clock: Clock, transport=bounded_public_get,
+                 request_limit: int = SINGLE_GAME_REQUEST_LIMIT):
         self.root = root
         self.clock = clock
         self.transport = transport
+        self.request_limit = request_limit
         self.records = []
         self.by_url = {}
         self.purpose = "MODEL_INPUT"
@@ -71,7 +74,7 @@ class SourceCaptures:
         if not url.startswith(("https://statsapi.mlb.com/api/v1/",
                                "https://blob3rd.sportslottery.com.tw/apidata/")):
             raise ValueError("SOURCE_URL_NOT_ALLOWLISTED")
-        if len(self.records) >= 12:
+        if len(self.records) >= self.request_limit:
             raise ValueError("SOURCE_REQUEST_LIMIT")
         if url in self.by_url:
             raise ValueError("DUPLICATE_SOURCE_FETCH")
@@ -111,6 +114,14 @@ class SourceCaptures:
         if sha256(raw).hexdigest() != record["sha256"]:
             raise ValueError("SOURCE_CAPTURE_HASH_MISMATCH")
         return raw
+
+
+def pair_policy_from_state(raw: bytes) -> MarketComparisonPolicy:
+    """Read the existing paper policy; neither capture path may relax it."""
+    settings = json.loads(raw)["policy_parameters"]
+    return MarketComparisonPolicy(min_net_ev=settings["min_net_ev"],
+        max_quote_age_seconds=settings["max_quote_age_seconds"],
+        paper_cost_per_unit=settings["paper_cost_per_unit"])
 
 
 def assess_pair(prediction: Mapping, quote: Mapping | None, *, source_records,
@@ -196,6 +207,16 @@ def assess_pair(prediction: Mapping, quote: Mapping | None, *, source_records,
     return result
 
 
+def assess_matched_quote(prediction: Mapping, quotes, *, issue: str | None, **evidence):
+    """Assess the one quote with this exact identity; an ambiguous match is never usable."""
+    matched = [q for q in quotes if _identity_matches(prediction, q)]
+    row = assess_pair(prediction, matched[0] if len(matched) == 1 else None, **evidence)
+    if issue or len(matched) > 1:
+        row.update(status=issue or "QUOTE_AMBIGUOUS", paired_pregame_eligible=False,
+                   paper_selection="NOT_EVALUABLE", paper_stake_units="0")
+    return row
+
+
 def collect_once(*, repository_root: Path, output_root: Path, target_date: str,
                  game_type: str, game_pk: int, history_days=45,
                  clock: Clock = lambda: datetime.now(UTC), transport=bounded_public_get):
@@ -218,10 +239,7 @@ def collect_once(*, repository_root: Path, output_root: Path, target_date: str,
               "brier": None, "logloss": None, "paper_roi": None, "pair_rows": []}
     policy_path = repo / "report/moneyline_paper_decision_v1/paper_state.json"
     policy_bytes = policy_path.read_bytes()
-    settings = json.loads(policy_bytes)["policy_parameters"]
-    policy = MarketComparisonPolicy(min_net_ev=settings["min_net_ev"],
-        max_quote_age_seconds=settings["max_quote_age_seconds"],
-        paper_cost_per_unit=settings["paper_cost_per_unit"])
+    policy = pair_policy_from_state(policy_bytes)
     report["policy"] = policy.to_payload()
     (out / "policy_source.json").write_bytes(policy_bytes)
     (out / "champion_model_artifact.json").write_bytes((repo / CHAMPION_MODEL_RELATIVE_PATH).read_bytes())
@@ -292,14 +310,9 @@ def collect_once(*, repository_root: Path, output_root: Path, target_date: str,
             decision = format_utc(captures.now())
             report["decision_at_utc"] = decision
             for prediction in run.predictions:
-                matched = [q for q in quotes if _identity_matches(prediction, q)]
-                row = assess_pair(prediction, matched[0] if len(matched) == 1 else None,
-                    source_records=captures.records, freeze_persisted_at_utc=persisted,
-                    decision_at_utc=decision, policy=policy)
-                if issues.get(game_pk) or len(matched) > 1:
-                    row.update(status=issues.get(game_pk, "QUOTE_AMBIGUOUS"),
-                               paired_pregame_eligible=False, paper_selection="NOT_EVALUABLE", paper_stake_units="0")
-                report["pair_rows"].append(row)
+                report["pair_rows"].append(assess_matched_quote(prediction, quotes,
+                    issue=issues.get(game_pk), source_records=captures.records,
+                    freeze_persisted_at_utc=persisted, decision_at_utc=decision, policy=policy))
             report["status"] = "CAPTURE_COMPLETED_PENDING_FINAL"
     except (OSError, ValueError, RuntimeError, KeyError) as exc:
         report["status"] = "CAPTURE_BLOCKED"
@@ -325,10 +338,7 @@ def replay_capture(output_root: Path):
         path = (root / name).resolve()
         if not path.is_relative_to(root) or sha256(path.read_bytes()).hexdigest() != expected:
             raise ValueError("CAPTURE_FILE_HASH_MISMATCH")
-    policy_source = json.loads((root / "policy_source.json").read_bytes())["policy_parameters"]
-    policy = MarketComparisonPolicy(min_net_ev=policy_source["min_net_ev"],
-        max_quote_age_seconds=policy_source["max_quote_age_seconds"],
-        paper_cost_per_unit=policy_source["paper_cost_per_unit"])
+    policy = pair_policy_from_state((root / "policy_source.json").read_bytes())
     if policy.to_payload() != report["policy"]:
         raise ValueError("CAPTURE_POLICY_MISMATCH")
     feature_verified = False
@@ -390,16 +400,11 @@ def replay_capture(output_root: Path):
         run = load_frozen_prediction_run(run_dir, data_mode=DATA_MODE_PROSPECTIVE)
         quotes = [json.loads(line) for line in (root / "quote_snapshots.jsonl").read_text().splitlines()]
         for prediction in run.predictions:
-            matched = [q for q in quotes if _identity_matches(prediction, q)]
-            row = assess_pair(prediction, matched[0] if len(matched) == 1 else None,
+            result.append(assess_matched_quote(prediction, quotes,
+                issue=report.get("quote_identity_issues", {}).get(str(prediction["game_identity"]["game_pk"])),
                 source_records=report["source_captures"],
                 freeze_persisted_at_utc=report["freeze_persisted_at_utc"],
-                decision_at_utc=report["decision_at_utc"], policy=policy)
-            issue = report.get("quote_identity_issues", {}).get(str(prediction["game_identity"]["game_pk"]))
-            if issue or len(matched) > 1:
-                row.update(status=issue or "QUOTE_AMBIGUOUS", paired_pregame_eligible=False,
-                           paper_selection="NOT_EVALUABLE", paper_stake_units="0")
-            result.append(row)
+                decision_at_utc=report["decision_at_utc"], policy=policy))
     if result != report["pair_rows"]:
         raise ValueError("CAPTURE_PAIR_REPLAY_MISMATCH")
     return {"schema_version": SCHEMA, "status": report["status"], "pair_rows": result,

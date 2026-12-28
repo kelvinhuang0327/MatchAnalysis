@@ -226,6 +226,8 @@ AUTHORIZED_SOURCE_PATHS = {
     "application/use_cases/convert_official_bullpen_capture.py",
     "application/use_cases/p32a_frozen_moneyline_quotes.py",
     "application/use_cases/prospective_pairing_capture.py",
+    "application/use_cases/daily_moneyline_capture.py",
+    "application/use_cases/daily_moneyline_settlement.py",
     "application/use_cases/run_moneyline_method_experiment.py",
     "baseball/domain/bullpen_research_snapshot.py",
     "interfaces/cli/adapt_legacy_bullpen_evidence.py",
@@ -235,6 +237,8 @@ AUTHORIZED_SOURCE_PATHS = {
     "interfaces/cli/capture_prospective_moneyline_pair.py",
     "interfaces/cli/replay_forward_moneyline_baseline.py",
     "interfaces/cli/replay_prospective_moneyline_pair.py",
+    "interfaces/cli/run_daily_moneyline_capture.py",
+    "interfaces/cli/run_daily_moneyline_settlement.py",
     "interfaces/cli/run_moneyline_method_experiment.py",
     "interfaces/cli/validate_official_bullpen_capture.py",
 }
@@ -597,6 +601,18 @@ class DependencyRuleTests(unittest.TestCase):
             / "use_cases"
             / "prospective_pairing_capture.py"
         )
+        daily_moneyline_capture = (
+            PACKAGE_ROOT
+            / "application"
+            / "use_cases"
+            / "daily_moneyline_capture.py"
+        )
+        daily_moneyline_settlement = (
+            PACKAGE_ROOT
+            / "application"
+            / "use_cases"
+            / "daily_moneyline_settlement.py"
+        )
         violations = []
         for path in paths:
             for target, line_number in imported_modules(path):
@@ -656,6 +672,20 @@ class DependencyRuleTests(unittest.TestCase):
                     and target
                     == "match_analysis.infrastructure.providers.mlb_official_historical_source"
                 )
+                is_allowlisted_daily_moneyline_capture_source = (
+                    path == daily_moneyline_capture
+                    and target
+                    in {
+                        "match_analysis.infrastructure.providers.mlb_official_historical_source",
+                        "match_analysis.infrastructure.sources.tsl_moneyline_acquisition",
+                        "match_analysis.infrastructure.sources.tsl_moneyline_history",
+                    }
+                )
+                is_allowlisted_daily_moneyline_settlement_source = (
+                    path == daily_moneyline_settlement
+                    and target
+                    == "match_analysis.infrastructure.providers.mlb_official_historical_source"
+                )
                 if target.startswith(
                     ("match_analysis.infrastructure", "match_analysis.interfaces")
                 ) and not (
@@ -669,6 +699,8 @@ class DependencyRuleTests(unittest.TestCase):
                     or is_allowlisted_audit_tsl_archive_source
                     or is_allowlisted_p32a_frozen_quotes_source
                     or is_allowlisted_prospective_pairing_source
+                    or is_allowlisted_daily_moneyline_capture_source
+                    or is_allowlisted_daily_moneyline_settlement_source
                 ):
                     relative = path.relative_to(REPOSITORY_ROOT)
                     violations.append(f"{relative}:{line_number} -> {target}")

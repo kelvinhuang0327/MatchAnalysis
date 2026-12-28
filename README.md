@@ -107,6 +107,33 @@ below it the summary says 不能下結論. To print it:
 PYTHONPATH=src ./.venv/bin/python -m match_analysis.interfaces.cli.run_p50c_prediction_lifecycle summary
 ```
 
+### 每日步驟（例行賽獨贏，紙上紀錄）
+
+每天晚上（台北時間約 20:00 到 22:00）在 repo 根目錄依序跑兩個指令：
+
+```bash
+# 1. 結算前一天：凍結的預測對上官方賽果，更新 x/50
+PYTHONPATH=src ./.venv/bin/python -m match_analysis.interfaces.cli.run_daily_moneyline_settlement
+
+# 2. 處理今天：凍結當天全部例行賽，並配上台彩賽前賠率
+PYTHONPATH=src ./.venv/bin/python -m match_analysis.interfaces.cli.run_daily_moneyline_capture
+```
+
+- 日期是 MLB 官方日期（美國日期）。`capture` 預設台北的今天，這些比賽多半在台北
+  當天深夜到隔天上午開打；`settlement` 預設台北的昨天。要指定日期時加
+  `--date YYYY-MM-DD`，要完整報告時加 `--json`。
+- 畫面會列出當天場數、凍結場數、有合格賠率的場數、沒凍結和缺賠率的原因，以及目前
+  x/50。只有開賽前凍結、報價在決策前 120 秒內、而且已經結算的例行賽才會計入。
+- 同一天可以重跑：已凍結和已有賠率的場次不會重做，只補先發剛公布或上次缺賠率的場次。
+- 台彩來源失敗時預測照樣凍結，畫面會寫原因；開賽前重跑就能補賠率。憑證驗證失敗時
+  不會關閉 HTTPS 驗證。
+- 球季初很多場會被排除，這是正常的：兩隊都要有 10 場已完賽，兩位先發各要有 2 次當季先發。
+- 請求數上限是 `1 + 2 × 場數 + 4`（賽程、先發紀錄、台彩），15 場是 35 次。
+- 新檔案寫在 `report/p50c_prospective_prediction_shadow_ledger/`（`intake/`、`runs/`）和
+  `report/moneyline_paper_decision_v1/daily_capture_v1/<日期>/`。原始回應
+  （`source_captures/`）只留在本機，不進 git；報告保留每份的 sha256。
+- 這兩個指令不建立排程、不下注、不改模型。指令以 0 結束代表跑完，1 代表沒有完成。
+
 ## Documentation
 
 See [docs/README.md](docs/README.md) for the documentation index, known
