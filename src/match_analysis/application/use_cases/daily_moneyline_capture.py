@@ -224,9 +224,9 @@ class FrozenGame:
 
 
 def frozen_games_for_date(
-    repository_root: Path, target_date: str
+    repository_root: Path, target_date: str | None
 ) -> tuple[list[FrozenGame], list[str]]:
-    """List every frozen regular-season Moneyline prediction of one official date.
+    """List frozen regular-season Moneyline predictions of one official date (None: all).
 
     Runs on disk are the authority, so an interrupted command never freezes the
     same game twice. A run that cannot be read is reported, not repaired.
@@ -240,7 +240,7 @@ def frozen_games_for_date(
             manifest = read_json_object(manifest_path)
             if (
                 manifest.get("task_id") != P50C_TASK_ID
-                or manifest.get("target_date") != target_date
+                or target_date not in (None, manifest.get("target_date"))
                 or manifest.get("run_classification")
                 != CLASSIFICATION_PROSPECTIVE_FORWARD_PREDICTION
                 or manifest.get("game_type", REGULAR_SEASON_GAME_TYPE) != REGULAR_SEASON_GAME_TYPE
@@ -255,7 +255,7 @@ def frozen_games_for_date(
     return games, issues
 
 
-def _first_by_game_pk(games: Sequence[FrozenGame]) -> dict[int, FrozenGame]:
+def first_by_game_pk(games: Sequence[FrozenGame]) -> dict[int, FrozenGame]:
     first: dict[int, FrozenGame] = {}
     for game in games:
         first.setdefault(game.game_pk, game)
@@ -334,6 +334,88 @@ def _source_failure(exc: BaseException) -> tuple[str, str]:
         REASON_QUOTE_CERTIFICATE_FAILED if is_certificate else REASON_QUOTE_SOURCE_FAILED,
         detail,
     )
+
+
+def _local_date(item: FrozenGame) -> str:
+    start = parse_utc(item.prediction["game_identity"]["scheduled_start_utc"])
+    return taipei_date(start).isoformat()
+
+
+@dataclass(frozen=True, slots=True)
+class SlateQuotes:
+    """One TSL read for a slate: normalized quotes per Taiwan date, or why it failed."""
+
+    observed: datetime
+    failure: tuple[str, str] | None
+    acquisitions: Mapping[str, Any]
+
+    def match(self, item: FrozenGame) -> tuple[
+        Sequence[Mapping[str, Any]], str | None, tuple[str, str] | None, str | None
+    ]:
+        """Return this game's (quotes, identity issue, source failure, missing-price detail)."""
+        acquisition = self.acquisitions.get(_local_date(item))
+        if self.failure is not None:
+            return (), None, self.failure, None
+        if isinstance(acquisition, Exception):
+            if str(acquisition) in _NO_PRICE_STOPS:
+                return (), None, None, str(acquisition)
+            return (), None, _source_failure(acquisition), None
+        quotes, issues = quotes_from_acquisition(acquisition, item.run, reject_ambiguous=True)
+        return quotes, issues.get(item.game_pk), None, None
+
+    def rejection(self, item: FrozenGame, source_match_id: str) -> str | None:
+        """Say why TSL's own row for this game was unusable, e.g. only one side was priced."""
+        normalization = getattr(self.acquisitions.get(_local_date(item)), "normalization", None)
+        return next(
+            (f"{row.reason}: {row.detail}" for row in getattr(normalization, "rejected_games", ())
+             if row.source_game_id == source_match_id),
+            None,
+        )
+
+
+def fetch_slate_quotes(repository_root: Path, captures: SourceCaptures, schedule: bytes,
+                       games: Sequence[FrozenGame]) -> SlateQuotes:
+    """Read TSL once and normalize it against the saved official schedule."""
+    captures.purpose = "QUOTE_CAPTURE"
+    payloads: dict[str, bytes] = {}
+
+    def fetch_quote_source(url: str) -> bytes:
+        payloads[url] = captures.fetch(Request(url))
+        return payloads[url]
+
+    failure: tuple[str, str] | None = None
+    try:
+        TslBlob3rdClient(fetcher=fetch_quote_source).fetch_modern_capture()
+    except Exception as exc:  # frozen predictions stay valid without a quote source
+        failure = _source_failure(exc)
+    # One observation time for the slate: right after the last TSL byte was saved.
+    observed = captures.now()
+    acquisitions: dict[str, Any] = {}
+    if failure is None:
+        for local_date in sorted({_local_date(item) for item in games}):
+            acquisitions[local_date] = _acquire(
+                repository_root, schedule, local_date, observed, payloads)
+    return SlateQuotes(observed, failure, acquisitions)
+
+
+def _acquire(repository_root: Path, schedule: bytes, local_date: str, observed: datetime,
+             payloads: Mapping[str, bytes]) -> Any:
+    """Normalize the saved payloads for one Taiwan date; an error is kept, not raised."""
+    # P32A wants a runtime copy of its inputs; source_captures already holds them.
+    with tempfile.TemporaryDirectory() as runtime_root:
+        try:
+            return acquire_tsl_moneyline_snapshot(
+                repository_root=repository_root,
+                runtime_root=runtime_root,
+                target_date=local_date,
+                game_type=REGULAR_SEASON_GAME_TYPE,
+                minimum_qualified_games=1,
+                clock=lambda: observed,
+                schedule_opener=lambda request, timeout: schedule,
+                tsl_fetcher=payloads.__getitem__,
+            )
+        except Exception as exc:
+            return exc
 
 
 def new_game_row(game_pk: Any, identity: Mapping[str, Any]) -> dict[str, Any]:
@@ -449,7 +531,7 @@ class _DailyCapture:
 
     def freeze(self) -> dict[int, FrozenGame]:
         already, _ = frozen_games_for_date(self.repo, self.target_date)
-        frozen_before = _first_by_game_pk(already)
+        frozen_before = first_by_game_pk(already)
         pending = []
         for game in self.slate.games:
             if game["game_pk"] in frozen_before:
@@ -481,7 +563,7 @@ class _DailyCapture:
                 self._exclude(game, REASON_FREEZE_FAILED, f"{type(exc).__name__}: {exc}")
 
         found, self.issues = frozen_games_for_date(self.repo, self.target_date)
-        frozen = _first_by_game_pk(found)
+        frozen = first_by_game_pk(found)
         for game_pk, item in frozen.items():
             identity = item.prediction["game_identity"]
             row = self.rows.setdefault(game_pk, new_game_row(game_pk, identity))
@@ -541,68 +623,17 @@ class _DailyCapture:
             return
         waiting.sort(key=lambda item: item.prediction["game_identity"]["scheduled_start_utc"])
 
-        self.captures.purpose = "QUOTE_CAPTURE"
-        payloads: dict[str, bytes] = {}
-
-        def fetch_quote_source(url: str) -> bytes:
-            payloads[url] = self.captures.fetch(Request(url))
-            return payloads[url]
-
-        source_failure: tuple[str, str] | None = None
-        try:
-            TslBlob3rdClient(fetcher=fetch_quote_source).fetch_modern_capture()
-        except Exception as exc:  # frozen predictions stay valid without a quote source
-            source_failure = _source_failure(exc)
-        # One observation time for the slate: right after the last TSL byte was saved.
-        observed = self.captures.now()
-        acquisitions: dict[str, Any] = {}
-        if source_failure is None:
-            for local_date in sorted({self._local_date(item) for item in waiting}):
-                acquisitions[local_date] = self._acquire(local_date, observed, payloads)
-
+        prices = fetch_slate_quotes(self.repo, self.captures, self._shared_schedule(), waiting)
         for item in waiting:
             row = self.rows[item.game_pk]
             try:
-                self._pair_game(item, row, freeze_persisted, source_failure,
-                                acquisitions.get(self._local_date(item)))
+                self._pair_game(item, row, freeze_persisted, prices)
             except Exception as exc:  # one malformed pair must not stop the others
                 row.update(quote_reason=REASON_PAIRING_FAILED, detail=f"{type(exc).__name__}: {exc}")
 
-    @staticmethod
-    def _local_date(item: FrozenGame) -> str:
-        start = parse_utc(item.prediction["game_identity"]["scheduled_start_utc"])
-        return taipei_date(start).isoformat()
-
-    def _acquire(self, local_date: str, observed: datetime, payloads: Mapping[str, bytes]) -> Any:
-        """Normalize the saved payloads for one Taiwan date; an error is kept, not raised."""
-        # P32A wants a runtime copy of its inputs; source_captures already holds them.
-        with tempfile.TemporaryDirectory() as runtime_root:
-            try:
-                return acquire_tsl_moneyline_snapshot(
-                    repository_root=self.repo,
-                    runtime_root=runtime_root,
-                    target_date=local_date,
-                    game_type=REGULAR_SEASON_GAME_TYPE,
-                    minimum_qualified_games=1,
-                    clock=lambda: observed,
-                    schedule_opener=lambda request, timeout: self._shared_schedule(),
-                    tsl_fetcher=payloads.__getitem__,
-                )
-            except Exception as exc:
-                return exc
-
     def _pair_game(self, item: FrozenGame, row: dict[str, Any], freeze_persisted: str,
-                   source_failure: tuple[str, str] | None, acquisition: Any) -> None:
-        quotes: Sequence[Mapping[str, Any]] = ()
-        issue = missing_detail = None
-        if source_failure is None and isinstance(acquisition, Exception):
-            if str(acquisition) in _NO_PRICE_STOPS:
-                missing_detail = str(acquisition)
-            else:
-                source_failure = _source_failure(acquisition)
-        elif source_failure is None:
-            quotes, issues = quotes_from_acquisition(acquisition, item.run, reject_ambiguous=True)
-            issue = issues.get(item.game_pk)
+                   prices: SlateQuotes) -> None:
+        quotes, issue, source_failure, missing_detail = prices.match(item)
         decision = format_utc(self.captures.now())
         records = [
             *_model_source_records(self.repo, self.target_date, item),

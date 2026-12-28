@@ -228,6 +228,9 @@ AUTHORIZED_SOURCE_PATHS = {
     "application/use_cases/prospective_pairing_capture.py",
     "application/use_cases/daily_moneyline_capture.py",
     "application/use_cases/daily_moneyline_settlement.py",
+    "application/use_cases/daily_moneyline_closing.py",
+    "application/use_cases/moneyline_closing_value.py",
+    "application/use_cases/replay_moneyline_closing_value.py",
     "application/use_cases/run_moneyline_method_experiment.py",
     "baseball/domain/bullpen_research_snapshot.py",
     "interfaces/cli/adapt_legacy_bullpen_evidence.py",
@@ -238,6 +241,7 @@ AUTHORIZED_SOURCE_PATHS = {
     "interfaces/cli/replay_forward_moneyline_baseline.py",
     "interfaces/cli/replay_prospective_moneyline_pair.py",
     "interfaces/cli/run_daily_moneyline_capture.py",
+    "interfaces/cli/run_daily_moneyline_closing.py",
     "interfaces/cli/run_daily_moneyline_settlement.py",
     "interfaces/cli/run_moneyline_method_experiment.py",
     "interfaces/cli/validate_official_bullpen_capture.py",
@@ -613,6 +617,18 @@ class DependencyRuleTests(unittest.TestCase):
             / "use_cases"
             / "daily_moneyline_settlement.py"
         )
+        daily_moneyline_closing = (
+            PACKAGE_ROOT
+            / "application"
+            / "use_cases"
+            / "daily_moneyline_closing.py"
+        )
+        replay_moneyline_closing_value = (
+            PACKAGE_ROOT
+            / "application"
+            / "use_cases"
+            / "replay_moneyline_closing_value.py"
+        )
         violations = []
         for path in paths:
             for target, line_number in imported_modules(path):
@@ -686,6 +702,19 @@ class DependencyRuleTests(unittest.TestCase):
                     and target
                     == "match_analysis.infrastructure.providers.mlb_official_historical_source"
                 )
+                is_allowlisted_daily_moneyline_closing_source = (
+                    path == daily_moneyline_closing
+                    and target
+                    == "match_analysis.infrastructure.providers.mlb_official_historical_source"
+                )
+                is_allowlisted_replay_closing_value_source = (
+                    path == replay_moneyline_closing_value
+                    and target
+                    in {
+                        "match_analysis.infrastructure.sources.p39a_tsl_market_snapshot",
+                        "match_analysis.infrastructure.sources.tsl_moneyline_history",
+                    }
+                )
                 if target.startswith(
                     ("match_analysis.infrastructure", "match_analysis.interfaces")
                 ) and not (
@@ -701,6 +730,8 @@ class DependencyRuleTests(unittest.TestCase):
                     or is_allowlisted_prospective_pairing_source
                     or is_allowlisted_daily_moneyline_capture_source
                     or is_allowlisted_daily_moneyline_settlement_source
+                    or is_allowlisted_daily_moneyline_closing_source
+                    or is_allowlisted_replay_closing_value_source
                 ):
                     relative = path.relative_to(REPOSITORY_ROOT)
                     violations.append(f"{relative}:{line_number} -> {target}")
